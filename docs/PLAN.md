@@ -52,7 +52,7 @@ All times are Türkiye time (UTC+3).
 Say it once and it becomes a rule that is checked against the repository, shown at the moment
 it applies, refused the second time it is broken, and ended when its reason is gone.
 
-The working name is **rulebook**. It can change at kick-off.
+The name is **still-true** (picked 4 Dec; the working name before kick-off was different).
 
 **Bar to clear:** the finished plugin should be good enough to propose for
 [proxify-dev/agentic-kit](https://github.com/proxify-dev/agentic-kit). It fills a gap the kit has
@@ -71,12 +71,12 @@ that is still true.
 (11.5k stars) commits learnings with author and date and checks a branch before the PR. Not found
 in any tool: a rule that ends or stops being enforced on a repo condition (tag, merged branch,
 `package.json` version); a deny re-checked against the repo at the tool call; expect-error rules;
-and proof per rule that it fired and was followed. Position: "Trail remembers; rulebook keeps each
+and proof per rule that it fired and was followed. Position: "Trail remembers; still-true keeps each
 rule true and enforced." Do not describe the plugin as "memory".
 
 ## The loop
 
-A rule is one small file in the project (`.rulebook/rules/<id>.md`), which a person can review and commit.
+A rule is one small file in the project (`.still-true/rules/<id>.md`), which a person can review and commit.
 It holds:
 - the situation (a command pattern or a path)
 - the action
@@ -142,12 +142,12 @@ Every guard in `docs/HOW-IT-COULD-LIE.md` gets its test in the same block that b
    one-command install works from a fresh checkout, with the marketplace at the repo root. Also check
    that `--plugin-dir` loads it under `-p` in the clean profile (`system/init` lists it).
 3. 11:15–12:45: Tests first: the rule file format, the checks, the end conditions and the computed
-   state, run by a first `rulebook selftest` that plants cases in a scratch repo (lie rows H1.2, H6.2).
+   state, run by a first `still-true selftest` that plants cases in a scratch repo (lie rows H1.2, H6.2).
 4. 12:45–13:30: **Sealed eval cases.** Write the teach-and-probe cases and their variations into
    `evals/sealed/` before any delivery hook exists, and commit them. Build sessions never open
    that folder again; only the runner reads it.
 
-**Done when:** `rulebook selftest` shows a hand-written rule as live, stale when its script is
+**Done when:** `still-true selftest` shows a hand-written rule as live, stale when its script is
 renamed, ended when its tag exists, and "can't tell" with no `package.json`; the sealed cases are
 committed. Update CLAUDE.md and the decision log at the end of each step.
 
@@ -171,11 +171,11 @@ command. From here on, use the plugin on its own repo.
 3. 12:30–14:00: Hardening: a variation for every scenario, a headless run (`claude -p`) in the
    clean profile (`--setting-sources "" --strict-mcp-config --plugin-dir .`), one user-scope install,
    the fresh-checkout install test, `claude plugin validate . --strict`.
-4. 14:00–15:00: CI workflow (tests and `rulebook selftest` on every push), then a full dry run of
+4. 14:00–15:00: CI workflow (tests and `still-true selftest` on every push), then a full dry run of
    `docs/DEMO.md`.
 
 **Done when:** on the practice app, one correction becomes a rule file, a fresh session follows it,
-a renamed script turns it stale, a second break is refused, `rulebook selftest` passes every planted
+a renamed script turns it stale, a second break is refused, `still-true selftest` passes every planted
 row, and the demo runs end to end.
 
 ### Tue 8 Dec: ship (4 h + evening)
@@ -213,7 +213,7 @@ Re-read the README, check `main` and the install command from a fresh checkout, 
    Decide how a proposed rule is stored and delivered in that case.
 4. **Where rules live.** A folder of the plugin's own in the project is the default. In an isolated
    eval run, CLAUDE.md and `.claude/` are not loaded, so the plugin's own hooks must deliver the rules.
-5. **Name.** `rulebook` matches the kit's naming and is not used anywhere in the kit.
+5. **Name.** Decided 4 Dec: `still-true`.
 
 ## Final round: build for variations
 
@@ -245,7 +245,7 @@ own account. The practice app shows the kinds of situation, not the exact cases.
 5. Dependency-version checks. Keep script, path, tag and date.
 
 **Never cut:** capture → delivery in a fresh session → stale or ended → second strike. Also never cut
-the tests, `rulebook selftest`, the sealed eval cases with and without the plugin, the README and
+the tests, `still-true selftest`, the sealed eval cases with and without the plugin, the README and
 STATUS.md, the demo, or the redacted logs.
 
 **Out of scope:** a model call of the plugin's own, a store in the home folder, search over past

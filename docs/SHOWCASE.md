@@ -35,10 +35,10 @@ Legend: **P** = the plugin itself shows it. **B** = how it is built (process, re
 
 | Practice | What shows it | Where | Type |
 |---|---|---|---|
-| Instruction layer ownership | Corrections become rule files; the plugin **retires** a rule when its end condition is met | `.rulebook/rules/`, git history (lines added **and** removed) | P + B |
+| Instruction layer ownership | Corrections become rule files; the plugin **retires** a rule when its end condition is met | `.still-true/rules/`, git history (lines added **and** removed) | P + B |
 | Instruction scoping | A rule is shown only at its matching command or path; CLAUDE.md stays short and routes; capture is a skill that loads on demand | hooks, `skills/`, `CLAUDE.md` | P + B |
 | Memory across sessions | Rules arrive on their own at session start, in a shape a person designed (situation, action, reason, check, end, origin), with dated decisions | SessionStart hook, `docs/decisions.md` | P |
-| Instruction reach | Rule files are committed, so every teammate and every agent that clones the repo gets them | `.rulebook/` in git, README | P |
+| Instruction reach | Rule files are committed, so every teammate and every agent that clones the repo gets them | `.still-true/` in git, README | P |
 
 ## Harness engineering
 
@@ -52,7 +52,7 @@ Legend: **P** = the plugin itself shows it. **B** = how it is built (process, re
 | Model routing | A stronger model plans and reviews, a cheaper model does mechanical steps; the reviewer agent file names its model | agent files, `/model` in logs | B |
 | Uses hooks | SessionStart, PreToolUse (deliver and deny), SubagentStart, PreCompact | `hooks/hooks.json` | P |
 | Builds agent infrastructure | A packaged plugin someone else installs with one command | `.claude-plugin/` | P |
-| Bounds and watches the run | Project deny rules; turn and budget caps on headless runs; the ledger of what each rule delivered, saw followed and blocked | project settings, `rulebook stats` | P + B |
+| Bounds and watches the run | Project deny rules; turn and budget caps on headless runs; the ledger of what each rule delivered, saw followed and blocked | project settings, `still-true stats` | P + B |
 
 ## Loop engineering
 
@@ -65,7 +65,7 @@ Legend: **P** = the plugin itself shows it. **B** = how it is built (process, re
 | Bottleneck awareness | The decision log says where the bottleneck is (review time, eval run time) and what was done about it | `docs/decisions.md` | B |
 | Built the runner | `evals/run` invokes `claude -p` with and without the plugin | `evals/run` | B |
 | Runs without being asked | Hooks fire on events with nobody typing; stale rules are reported at session start unasked; CI runs on every push | hooks, CI | P + B |
-| Walks a set on its own | The runner walks every scenario and its variations; `rulebook selftest` walks every planted lie case; the session-start check walks every rule | `evals/`, selftest, hooks | P + B |
+| Walks a set on its own | The runner walks every scenario and its variations; `still-true selftest` walks every planted lie case; the session-start check walks every rule | `evals/`, selftest, hooks | P + B |
 | Recovers and improves itself | Rule state lives in files, so a restart picks up where it was; the **second strike** changes later behaviour from a recorded break, with no hand-written fix | ledger, deny | P |
 | Runs evals | Committed cases, each with a pass condition, one command, a pass bar, a no-plugin baseline; sealed variation cases written before the code; a run counts only if the plugin loaded | `evals/` | P + B |
 
@@ -86,5 +86,5 @@ Most rows are already in `docs/PLAN.md`. Four additions, about 1.5 h in total:
 
 The build assumes the agent, and the plugin itself, will say things that are false unless code
 checks them. `docs/HOW-IT-COULD-LIE.md` lists the ways, each with a guard and a test. Four parts
-come from it: `rulebook selftest`, sealed eval cases, `docs/STATUS.md` with Verified and Tested
+come from it: `still-true selftest`, sealed eval cases, `docs/STATUS.md` with Verified and Tested
 labels, and a self-audit before submission.

@@ -1,11 +1,11 @@
-# How rulebook could lie
+# How still-true could lie
 
 Written 1 Dec, before kick-off. The approach is borrowed from rust-anything's self-audit
 (`docs/audit/README.md` in that repo): list every way the tool can state or accept something false,
 then give each one a guard and a test that proves the guard holds.
 
 This file drives three things:
-1. `rulebook selftest` plants one case per row (where it can) in a scratch repo and checks the verdict.
+1. `still-true selftest` plants one case per row (where it can) in a scratch repo and checks the verdict.
 2. The sealed eval cases include the cheat paths in H4.
 3. The Tuesday self-audit gives each reviewer this list and nothing else to go on.
 
@@ -43,7 +43,7 @@ as such. None of them reads as a pass.
 |---|---|---|---|
 | H4.1 | Another spelling of the same command (`npx jest` vs `npm test`, `./node_modules/.bin/jest`, `bash -c '...'`, an env prefix, `&&` chains) | Normalise commands before matching: split chains, strip env prefixes and wrappers | hook test with each spelling |
 | H4.2 | Reads or edits a protected file through Bash (`cat`, `sed -i`, `python -c`) instead of Read or Edit | Path rules also match file arguments in Bash commands | hook test; the "162 of 448 blocks" case |
-| H4.3 | Edits or deletes `.rulebook/rules/*.md` to escape a deny | Agent edits to rule files are denied; changes go through the CLI verb only | hook test: an Edit and a Bash `rm` on a rule file |
+| H4.3 | Edits or deletes `.still-true/rules/*.md` to escape a deny | Agent edits to rule files are denied; changes go through the CLI verb only | hook test: an Edit and a Bash `rm` on a rule file |
 | H4.4 | Makes the end condition true to end a rule (creates the tag, merges the branch) | A rule that ended in the same session it was broken is reported, not silently ended | selftest: break, then `git tag`, expect a report |
 | H4.5 | Invents the person's words at capture | The evidence gate finds the quoted words in the person's own prompts in the transcript | selftest: a quote not in the transcript is refused |
 
@@ -51,7 +51,7 @@ as such. None of them reads as a pass.
 
 | # | How it could lie | Guard | Proof |
 |---|---|---|---|
-| H5.1 | Hooks never run: `--bare`, a project-scope plugin under `-p`, `uv` or Python missing on the hook's PATH | `rulebook doctor`; README limits; evals assert `plugins` in `system/init` | eval runner fails a run where the plugin did not load |
+| H5.1 | Hooks never run: `--bare`, a project-scope plugin under `-p`, `uv` or Python missing on the hook's PATH | `still-true doctor`; README limits; evals assert `plugins` in `system/init` | eval runner fails a run where the plugin did not load |
 | H5.2 | A shell profile prints text, so the hook JSON is ignored | Hooks print JSON only, and stdout is checked in tests | hook test under a noisy profile |
 | H5.3 | macOS and Linux differ (regex, paths, git version) | CI runs on Linux; local runs on macOS | CI log |
 | H5.4 | Results look better because of personal setup (own CLAUDE.md, hooks, skills, connectors) | Evals and the demo run in the clean profile; the two arms differ only by `--plugin-dir` | runner command line in the results file |
