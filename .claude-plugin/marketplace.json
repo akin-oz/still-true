@@ -1,9 +1,9 @@
 {
-  "name": "never-say-it-twice",
-  "owner": { "name": "Your name" },
+  "name": "still-true",
+  "owner": { "name": "akin-oz" },
   "plugins": [
     {
-      "name": "never-say-it-twice",
+      "name": "still-true",
       "source": "./solution",
       "description": "My entry for the Never say it twice challenge."
     }
