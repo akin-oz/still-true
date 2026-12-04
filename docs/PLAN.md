@@ -35,7 +35,13 @@ replaces it), the "no CLAUDE.md in the final round" assumption.
 2. **Hook language.** Only git and Claude Code are guaranteed. `python3` standard library, written
    for 3.9, started without `uv`, is the safest bet; confirm in Slack.
 3. **Model calls.** Allowed if explained. Catching a decision "made in passing" may need one.
-4. **Try project.** A public repo with real habits, not this repo and no client code.
+4. **Try projects (decided 4 Dec).** Cloned into `../try/`, outside this repo:
+   - `furlong` (own, Vue 3 + TypeScript, npm, feature-sliced layers, `test:unit` and `test:e2e`, no
+     CLAUDE.md): main try project and the demo. Built for a hiring case, not client work. No tags,
+     so tag-based end conditions use a local tag.
+   - `tj/commander.js` (MIT, npm, `lib/ tests/ typings/ examples/`, 127 tags): variations, and a
+     stand-in for the unseen final-round project.
+   - Neither has a CLAUDE.md in a parent folder, so nothing loads from above.
 
 Written before kick-off, and revised on 1 Dec after the research in `docs/research/`.
 Revise it again at kick-off, once the kit and the practice app are in hand.
