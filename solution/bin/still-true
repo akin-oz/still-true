@@ -28,6 +28,7 @@ def build_parser():
     how.add_argument("--new", action="store_true")
     how.add_argument("--replaces", metavar="ID")
     how.add_argument("--duplicate", metavar="ID")
+    record.add_argument("--separate", action="store_true", help="with --new: related rules were checked")
     record.add_argument("--paths", help="comma-separated globs the rule applies to")
     record.add_argument("--words", help="comma-separated task words the rule applies to")
     record.add_argument("--not", dest="banned", action="append", help="a command that must not run")

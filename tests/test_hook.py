@@ -11,6 +11,8 @@ PLUGIN = pathlib.Path(__file__).resolve().parents[1] / "solution"
 ALLOWED = (
     "still-true record --rule 'a b' --why 'not given' --quote 'c' --new",
     "still-true record --rule 'a' --why 'b' --quote 'c' --new --source claude-md --check script:test:e2e",
+    "still-true record --rule 'a' --why 'b' --quote 'c' --new --separate",
+    "still-true list",
     "still-true record --rule 'a' --why 'b' --quote 'c' --replaces r-1 --not 'npm test' --use 'npm run test:unit'",
 )
 ATTACKS = (
@@ -25,6 +27,8 @@ ATTACKS = (
     "./still-true record --rule 'a' --new",
     "still-true record --rule 'a' --replaces ../x",
     "still-true record --rule 'a' --new # x",
+    "still-true list; id",
+    "still-true list --all",
     "still-true record --rule 'a' --paths src/* --new",
     "still-true record --rule 'a' --paths ~/x --new",
     "still-true record --rule 'a' --use =ls --new",

@@ -48,7 +48,8 @@ RECORD_COMMAND = re.compile(
     r"still-true record(?:"
     r" --(?:rule|why|quote|paths|words|not|use|check|until|source|retire-line) (?:" + _VALUE + "|" + _BARE + ")"
     + r"| --(?:replaces|duplicate) (?:" + _VALUE + "|" + _ID + ")"
-    + r"| --new)+")
+    + r"| --new| --separate)+"
+    + r"|still-true list")
 _CD = re.compile(r"cd (?:'([^'\x00-\x1f]+)'|([A-Za-z0-9_./-]+)) && ")
 
 

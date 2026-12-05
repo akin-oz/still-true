@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 import time
 
-from st import guard
+from st import guard, scope
 
 FOLDER = pathlib.Path(".still-true", "rules")
 CHECK_KINDS = ("script", "path", "absent", "contains", "tag", "date")
@@ -125,6 +125,13 @@ def record(root, args):
         raise Refused("Say how this relates: --new, --replaces ID or --duplicate ID.", *listing)
     if any(rule["text"].lower() == args.rule.lower() for rule in existing if rule is not old):
         raise Refused("A rule with this text already exists.")
+    banned = [command.split() for command in args.banned or [] if command.split()]
+    candidate = {"text": args.rule, "scope": {"commands": banned, "paths": _split(args.paths)}}
+    near = [rule for rule in scope.related(candidate, existing) if rule is not old]
+    if args.new and near and not args.separate:
+        raise Refused("Not recorded: these rules look related. If the new rule changes one, use --replaces ID; "
+                      "if it says the same, --duplicate ID; if it is a separate rule, add --separate.",
+                      *[describe(rule) for rule in near])
 
     notes, lines, plain = root / "CLAUDE.md", [], []
     if args.retire_line:
@@ -139,7 +146,6 @@ def record(root, args):
         if plain.count(args.retire_line) != 1:
             raise Refused("--retire-line must match exactly one whole line of CLAUDE.md.")
 
-    banned = [command.split() for command in args.banned or [] if command.split()]
     # Unreadable files keep their names too, so they are never written over.
     rule_id = _slug(args.rule, set(by_id) | {path.stem for path in (root / FOLDER).glob("*.json")})
     rule = {
