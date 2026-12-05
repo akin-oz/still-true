@@ -13,6 +13,7 @@ ALLOWED = (
     "still-true record --rule 'a' --why 'b' --quote 'c' --new --source claude-md --check script:test:e2e",
     "still-true record --rule 'a' --why 'b' --quote 'c' --new --separate",
     "still-true list",
+    "still-true record --rule 'a' --why 'b' --quote 'c' --new --source failure --runs 'npm run test:smoke'",
     "still-true record --rule 'a' --why 'b' --quote 'c' --replaces r-1 --not 'npm test' --use 'npm run test:unit'",
 )
 ATTACKS = (
@@ -68,7 +69,8 @@ class Hooks(unittest.TestCase):
     def test_cd_to_the_project_itself_is_allowed_and_nowhere_else(self):
         for path in (str(self.root), "'%s'" % self.root):
             self.assertEqual(self.bash("cd %s && %s" % (path, ALLOWED[0]))["permissionDecision"], "allow", path)
-        for command in ("cd /tmp && " + ALLOWED[0], "cd %s; %s" % (self.root, ALLOWED[0]),
+        # `cd <project>; record` is allowed only from inside the project: see test_review.CdThenSemicolon.
+        for command in ("cd /tmp && " + ALLOWED[0], "cd /tmp; " + ALLOWED[0],
                         "cd $(id) && " + ALLOWED[0], "cd %s && rm x && %s" % (self.root, ALLOWED[0])):
             self.assertIsNone(self.bash(command), command)
 

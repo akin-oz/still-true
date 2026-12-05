@@ -90,10 +90,24 @@ def _split(value):
     return [part.strip() for part in (value or "").split(",") if part.strip()]
 
 
+def applies(scope):
+    """Where a rule applies, in plain words, for the person and for a careful reader."""
+    parts = []
+    if scope.get("commands"):
+        parts.append("the command " + ", ".join(" ".join(c) for c in scope["commands"]))
+    if scope.get("runs"):
+        parts.append("running " + ", ".join(" ".join(c) for c in scope["runs"]))
+    if scope.get("paths"):
+        parts.append("files matching " + ", ".join(scope["paths"]))
+    if scope.get("words"):
+        parts.append("tasks that mention " + ", ".join(scope["words"]))
+    return "; ".join(parts) or "everywhere in this project"
+
+
 def record(root, args):
     """Add or replace one rule. Returns the lines to print. Raises Refused before any write."""
     inputs = [args.rule, args.why, args.quote, args.paths, args.words, args.use, args.retire_line]
-    inputs += (args.banned or []) + (args.check or []) + (args.until or [])
+    inputs += (args.banned or []) + (args.runs or []) + (args.check or []) + (args.until or [])
     for value in filter(None, inputs):
         if len(value) > LIMIT or any(ord(c) < 32 for c in value):
             raise Refused("Each value is one line of at most %d characters." % LIMIT)
@@ -126,7 +140,8 @@ def record(root, args):
     if any(rule["text"].lower() == args.rule.lower() for rule in existing if rule is not old):
         raise Refused("A rule with this text already exists.")
     banned = [command.split() for command in args.banned or [] if command.split()]
-    candidate = {"text": args.rule, "scope": {"commands": banned, "paths": _split(args.paths)}}
+    runs = [command.split() for command in args.runs or [] if command.split()]
+    candidate = {"text": args.rule, "scope": {"commands": banned, "paths": _split(args.paths), "runs": runs}}
     near = [rule for rule in scope.related(candidate, existing) if rule is not old]
     if args.new and near and not args.separate:
         raise Refused("Not recorded: these rules look related. If the new rule changes one, use --replaces ID; "
@@ -136,7 +151,7 @@ def record(root, args):
     notes, lines, plain = root / "CLAUDE.md", [], []
     if args.retire_line:
         # CLAUDE.md follows `@path` as an import and hides what is inside a comment.
-        if re.search(r"^@|\s@[~./]|<!--|-->", args.rule):
+        if any(re.search(r"^@|\s@[~./]|<!--|-->", value or "") for value in (args.rule, args.why)):
             raise Refused("A rule written into CLAUDE.md cannot start an import or a comment.")
         _inside(root, notes)
         if notes.is_file():
@@ -153,7 +168,9 @@ def record(root, args):
         "when": time.strftime("%Y-%m-%d"),
         "session": session,
         "source": args.source, "quote": args.quote,
-        "scope": {"commands": banned, "paths": _split(args.paths), "words": _split(args.words)},
+        "scope": {"commands": banned, "paths": _split(args.paths), "words": _split(args.words), "runs": runs},
+        "applies": applies({"commands": banned, "paths": _split(args.paths), "words": _split(args.words),
+                            "runs": runs}),
         "mode": "block" if banned else "tell",
         "use": args.use or "",
         "check": parse_conditions(args.check), "until": parse_conditions(args.until),
@@ -174,7 +191,11 @@ def record(root, args):
         at = plain.index(args.retire_line)
         end = "\r" if lines[at].endswith("\r") else ""
         kept = re.sub("-(?=-)", "- ", args.retire_line)
-        lines[at] = "%s%s\n<!-- still-true replaced: %s -->%s" % (args.rule, end, kept, end)
+        line = args.rule.rstrip(".") + "."
+        if args.why and args.why.strip().lower() != "not given":
+            line += " Reason: %s." % args.why.rstrip(".")
+        line += " (still-true rule %s, %s, %s)" % (rule_id, who, rule["when"])
+        lines[at] = "%s%s\n<!-- still-true replaced: %s -->%s" % (line, end, kept, end)
         _write(notes, "\n".join(lines))
         said.append("Changed one line of CLAUDE.md; the old line is kept in a comment below it.")
     return said

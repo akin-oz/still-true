@@ -55,7 +55,7 @@ def _scope(rule):
 
 def is_unscoped(rule):
     scope = _scope(rule)
-    return not (scope.get("paths") or scope.get("words") or scope.get("commands"))
+    return not (scope.get("paths") or scope.get("words") or scope.get("commands") or scope.get("runs"))
 
 
 def for_path(rules, path):
@@ -78,8 +78,8 @@ def related(new, existing):
     for rule in existing:
         scope = _scope(rule)
         same_paths = set(new_scope.get("paths") or []) & set(scope.get("paths") or [])
-        same_commands = {tuple(c) for c in new_scope.get("commands") or []} & {
-            tuple(c) for c in scope.get("commands") or []}
+        same_commands = {tuple(c) for c in (new_scope.get("commands") or []) + (new_scope.get("runs") or [])} & {
+            tuple(c) for c in (scope.get("commands") or []) + (scope.get("runs") or [])}
         a, b = _content_words(new["text"]), _content_words(rule["text"])
         similar = a and b and len(a & b) / min(len(a), len(b)) >= 0.5
         if same_commands or similar or (same_paths and len(a & b) >= 1):

@@ -173,6 +173,27 @@ class Blocking(Base):
         self.assertEqual(self.bash("npm run lint:fix").get("permissionDecision"), "deny")
 
 
+class RunScoped(Base):
+    def setUp(self):
+        super().setUp()
+        (self.root / "package.json").write_text('{"scripts": {"test:smoke": "node s.mjs", "smoke:prepare": "x"}}')
+        self.seed(rule("smoke-prep", "Run npm run smoke:prepare before npm run test:smoke",
+                       scope={"commands": [], "paths": [], "words": [], "runs": [["npm", "run", "test:smoke"]]}))
+
+    def test_shown_once_before_the_command_then_let_through(self):
+        self.send("SessionStart", source="startup")
+        self.assertEqual(self.bash("npm run smoke:prepare"), {})
+        first = self.bash("npm run test:smoke")
+        self.assertEqual(first.get("permissionDecision"), "deny")
+        self.assertIn("smoke:prepare", first["permissionDecisionReason"])
+        self.assertIn("again", first["permissionDecisionReason"])
+        self.assertEqual(self.bash("npm run test:smoke"), {})
+
+    def test_not_at_session_start(self):
+        text = self.send("SessionStart", source="startup")["additionalContext"]
+        self.assertNotIn("still-true rule smoke-prep:", text)
+
+
 class Failure(Base):
     def fail(self, command, agent=None, **extra):
         return self.send("PostToolUseFailure", agent=agent, tool_name="Bash", tool_input={"command": command},

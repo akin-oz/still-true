@@ -12,9 +12,10 @@ CONTRACT = """still-true keeps this project's agreements in committed rule files
 Worth recording: a correction, a decision, a standing preference, a temporary restriction, or how the project turned out to work after a failure. It counts even when said in passing during another task.
 Not recorded: one-off instructions, questions, ideas still undecided, anything the code already states, and secrets of any kind.
 Recording is part of the current task and needs no confirmation. Run it as its own command, never chained to another:
-still-true record --rule '...' --why '...' --quote '...' (--new [--separate] | --replaces ID | --duplicate ID) [--not '<command that must not run>' --use '<command to run instead>'] [--paths 'glob,glob'] [--check KIND:VALUE] [--until KIND:VALUE] [--source failure|claude-md] [--retire-line '<exact CLAUDE.md line this makes outdated>']
+still-true record --rule '...' --why '...' --quote '...' (--new [--separate] | --replaces ID | --duplicate ID) [--not '<command that must not run>' --use '<command to run instead>'] [--runs '<command the rule is about>'] [--paths 'glob,glob'] [--check KIND:VALUE] [--until KIND:VALUE] [--source failure|claude-md] [--retire-line '<exact CLAUDE.md line this makes outdated>']
 KIND:VALUE is script:NAME, path:FILE, absent:FILE, contains:FILE::TEXT, tag:NAME or date:YYYY-MM-DD.
---not is only for a command that must never run. A command that is fine when the person asks for it is a rule without --not. --replaces and --duplicate take the ID of a still-true rule; `still-true list` shows all rules and IDs. If record names related rules, decide which applies. To replace a CLAUDE.md line, use --new with --retire-line. Values are single-quoted and contain no apostrophe. --why is the person's reason, or 'not given'."""
+--not is only for a command that must never run. A command that is fine when the person asks for it is a rule without --not. --replaces and --duplicate take the ID of a still-true rule; `still-true list` shows all rules and IDs. If record names related rules, decide which applies. To replace a CLAUDE.md line, use --new with --retire-line. Values are single-quoted and contain no apostrophe. --why is the person's reason, or 'not given'.
+After a failure: --source failure, --why says what failed and the error it gave, --quote is the error line, and --runs names the command it is about."""
 
 PER_PROMPT = ("still-true: if this message holds something that should still apply in a later session, "
               "it gets recorded with `still-true record` along with doing the task.")
@@ -78,6 +79,16 @@ def denied(command, found):
     return None
 
 
+def before_running(data, command, found):
+    """A rule about a command is shown once, just before that command first runs."""
+    about = [rule for rule in found if block.matches((rule.get("scope") or {}).get("runs") or [], command)]
+    fresh = for_agent(data).take(about)
+    if not fresh:
+        return None
+    return {"permissionDecision": "deny", "permissionDecisionReason": "\n".join(rules.describe(r) for r in fresh) + (
+        "\nThis command was stopped once so the rule above is seen first. If it still fits, run it again.")}
+
+
 LEARN = ("still-true: a command failed earlier and now one worked. If this showed how the project really works "
          "(a needed setup step, the right command, an order of steps) and it should hold in later sessions, record "
          "it with `still-true record ... --source failure`. Skip it for a typo or a one-off.")
@@ -114,7 +125,7 @@ def respond(data):
                 and guard.is_record_command(tool.get("command", ""), root, data.get("cwd") or str(root))):
             return {"permissionDecision": "allow", "permissionDecisionReason": "still-true record"}
         found, _, _ = live(root)
-        return denied(tool.get("command", ""), found)
+        return denied(tool.get("command", ""), found) or before_running(data, tool.get("command", ""), found)
     if event == "PreToolUse":
         found, _, _ = live(root)
         return file_rules(data, root, found)

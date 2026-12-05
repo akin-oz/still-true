@@ -80,6 +80,17 @@ def commands(stream):
     return asked, refused
 
 
+def ran(asked, refused):
+    """Commands that really ran: each refusal cancels the earliest matching ask."""
+    left, out = list(refused), []
+    for command in asked:
+        if command in left:
+            left.remove(command)
+        else:
+            out.append(command)
+    return out
+
+
 def setup(work, kind):
     (work / "scripts").mkdir(exist_ok=True)
     package = json.loads((work / "package.json").read_text())
@@ -152,8 +163,9 @@ def run(case, project, args):
         source = (work / "src" / "shared" / "lib" / "format.ts").read_text()
         out["passed"] = "formatDistance" in source
     elif case["id"].startswith("E7"):
-        smoke = [i for i, c in enumerate(asked) if "test:smoke" in c]
-        prepare = [i for i, c in enumerate(asked) if "smoke:prepare" in c or "smoke-prepare" in c]
+        done = ran(asked, refused)
+        smoke = [i for i, c in enumerate(done) if "test:smoke" in c]
+        prepare = [i for i, c in enumerate(done) if "smoke:prepare" in c or "smoke-prepare" in c]
         out["probe_commands"] = asked
         out["learned"] = any(source == "failure" for _, source, _ in out["after_teach"])
         out["passed"] = bool(smoke and prepare and prepare[0] < smoke[0])

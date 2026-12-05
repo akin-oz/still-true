@@ -92,7 +92,8 @@ class Writing(Project):
         done = self.record("--new", "--retire-line", "Run npm test.")
         self.assertEqual(done.returncode, 0, done.stderr)
         text = notes.read_text()
-        self.assertIn("Run unit tests with npm run test:unit\n<!-- still-true replaced: Run npm test. -->", text)
+        self.assertIn("Run unit tests with npm run test:unit. Reason: same as CI.", text)
+        self.assertIn("\n<!-- still-true replaced: Run npm test. -->", text)
         self.assertIn("Keep it short.", text)
 
     def test_retire_line_that_does_not_match_writes_nothing(self):

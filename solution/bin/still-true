@@ -31,6 +31,7 @@ def build_parser():
     record.add_argument("--separate", action="store_true", help="with --new: related rules were checked")
     record.add_argument("--paths", help="comma-separated globs the rule applies to")
     record.add_argument("--words", help="comma-separated task words the rule applies to")
+    record.add_argument("--runs", action="append", help="a command the rule is about, shown just before it runs")
     record.add_argument("--not", dest="banned", action="append", help="a command that must not run")
     record.add_argument("--use", help="the command to run instead")
     record.add_argument("--check", action="append", help="KIND:VALUE that must stay true")

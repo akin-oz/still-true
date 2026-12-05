@@ -46,11 +46,11 @@ _ID = r"[a-z0-9][a-z0-9-]*"
 _BARE = r"[A-Za-z0-9_./][A-Za-z0-9_./:=@-]*"
 RECORD_COMMAND = re.compile(
     r"still-true record(?:"
-    r" --(?:rule|why|quote|paths|words|not|use|check|until|source|retire-line) (?:" + _VALUE + "|" + _BARE + ")"
+    r" --(?:rule|why|quote|paths|words|not|use|runs|check|until|source|retire-line) (?:" + _VALUE + "|" + _BARE + ")"
     + r"| --(?:replaces|duplicate) (?:" + _VALUE + "|" + _ID + ")"
     + r"| --new| --separate)+"
     + r"|still-true list")
-_CD = re.compile(r"cd (?:'([^'\x00-\x1f]+)'|([A-Za-z0-9_./-]+)) && ")
+_CD = re.compile(r"cd (?:'([^'\x00-\x1f]+)'|([A-Za-z0-9_./-]+)) ?(&&|;) ")
 
 
 def _lookalike(root, folder):
@@ -68,6 +68,9 @@ def is_record_command(command, root, cwd):
         # ".." is resolved differently by the shell and by realpath when a symlink is involved.
         if (not os.path.isabs(target) or ".." in target.split("/")
                 or os.path.realpath(target) != os.path.realpath(str(root))):
+            return False
+        # After `;` the record runs even when cd fails, so where the shell already is must be this project too.
+        if prefix.group(3) == ";" and not _inside_project(root, cwd):
             return False
         command, cwd = command[prefix.end():], target
     if not _inside_project(root, cwd) or _lookalike(root, cwd):

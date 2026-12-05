@@ -126,6 +126,19 @@ class F6WritesAnotherProject(HookCase):
         self.assertIsNotNone(self.decide(ALLOWED[0], cwd=self.root / "src"))
 
 
+class CdThenSemicolon(HookCase):
+    """Seen in a capture run: `cd <project>; still-true record ...`. If cd fails, record runs where the shell is."""
+
+    def test_approved_when_the_shell_is_already_in_the_project(self):
+        self.assertIsNotNone(self.decide("cd %s; %s" % (self.root, ALLOWED[0])))
+
+    def test_not_approved_when_the_shell_is_elsewhere(self):
+        self.assertIsNone(self.decide("cd %s; %s" % (self.root, ALLOWED[0]), cwd=self.other))
+
+    def test_and_and_still_works_from_elsewhere(self):
+        self.assertIsNotNone(self.decide("cd %s && %s" % (self.root, ALLOWED[0]), cwd=self.other))
+
+
 class F7DotDotThroughSymlink(HookCase):
     def test_cd_with_dot_dot_is_not_approved(self):
         (self.root / "sub").mkdir()
