@@ -22,8 +22,8 @@ Started 2 Dec; re-checked 4 Dec against the brief and the starter kit
 
 | # | Assumption | Check |
 |---|---|---|
-| A2 | Scenario sessions share one working copy, are headless or interactive, on a git repo with history | Asked in Slack by another entrant (4 Dec); no answer yet. Design for both modes and for no git history |
-| A5 | The scoring machine has `python3` (or `node`, `uv`, `jq`) on the hook's PATH | Asked in Slack by another entrant (4 Dec). Only git and Claude Code are required. On macOS git comes with the Command Line Tools, which also give `/usr/bin/python3` (3.9) |
+| A2 | Scenario sessions share one working copy, are headless or interactive, on a git repo with history | Asked in Slack by another entrant (4 Dec); no answer yet. Design for both modes and for no git history. Partly answered in Slack (seen 5 Dec): the plugin is run the way `./try-plugin` does, the plugin plus the test project's own settings, with no auto-approve; a plugin should not depend on a tool call being approved. The plugin's own hook approves its `record` command, which a run in that mode confirmed |
+| A5 | The scoring machine has `python3` (or `node`, `uv`, `jq`) on the hook's PATH | Asked in Slack by another entrant (4 Dec). Only git and Claude Code are required. On macOS git comes with the Command Line Tools, which also give `/usr/bin/python3` (3.9). Answered in Slack (seen 5 Dec, to other entrants): no list of runtimes is fixed and plain `sh` is the safest; a plugin that uses `python3` should check for it and fail gracefully and name it in the README. One organiser also said `python3` will be there. Done: `hooks/run.sh` |
 | P1 | `--plugin-dir` loads the plugin under `-p` with these settings, and `system/init` lists it | First hour of the build: run `./try-plugin` and a `-p` run |
 | P3 | A CLI the agent runs through Bash can tell which session it is in | Same: a PreToolUse hook on that command gets `session_id` |
 | P4 | After a deny that names the replacement, the agent runs the replacement | Measure on the try project |

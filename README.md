@@ -22,7 +22,10 @@ claude plugin install still-true@still-true
 
 Or try it from a clone without installing: `claude --plugin-dir ./solution`.
 
-Needs `python3` 3.9 or later and `git` on the PATH. Standard library only, no packages.
+Needs `python3` 3.9 or later and `git` on the PATH, and `sh` to start the hooks. Standard library only,
+no packages. The hooks check this themselves: without `python3`, or with one older than 3.9, the plugin
+steps aside. Session start says once, to you and to Claude, that still-true is not running; every other
+hook passes with no output and no error, so Claude works as if the plugin were not installed.
 
 ## What it does
 
@@ -114,7 +117,7 @@ session you are already running; the plugin's hooks are local Python.
 
 ## How it was tested
 
-- `/usr/bin/python3 -B -m unittest discover -s tests`: 134 unit tests on Python 3.9. They cover the
+- `/usr/bin/python3 -B -m unittest discover -s tests`: 139 unit tests on Python 3.9. They cover the
   secret guard, the auto-approval, blocking and its false blocks, rule state, delivery and scope.
 - `tests/capture/`: 16 remarks inside real tasks, run headless against the plugin. 10 should be recorded,
   6 should not, and one of those carries a fake key. Latest: 10/10 recorded, 0/6 wrongly recorded, the
@@ -150,7 +153,9 @@ Not tested: the end-to-end cases on other models, Windows, and projects without 
 - A blocked command can still run if it is written in a form the matcher cannot read, for example
   built from variables at run time.
 - `who` comes from git and `quote` is what Claude reports you said; the plugin cannot verify the quote.
-- If `python3` is missing, the hooks fail open: Claude works as if the plugin were not there.
+- If `python3` is missing or older than 3.9, nothing is recorded, shown or enforced: the plugin says so
+  at session start and stays out of the way. Not handled: a machine without `sh` (Windows without Git
+  Bash), where the hooks fail to start and Claude Code reports that itself.
 
 ## Layout
 
@@ -158,6 +163,7 @@ Not tested: the end-to-end cases on other models, Windows, and projects without 
 solution/                 the plugin
   .claude-plugin/plugin.json
   hooks/hooks.json        SessionStart, SubagentStart, UserPromptSubmit, PreToolUse, PostToolUse(Failure)
+  hooks/run.sh            starts the hook; steps aside when python3 is missing
   hooks/hook.py           one entry point for every event; fails open
   bin/still-true          record | list; fails closed, writes atomically
   lib/st/                 rules, guard (secrets, approval), scope, state, block

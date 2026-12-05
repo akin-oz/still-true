@@ -248,6 +248,29 @@ Pass marks are in the script's PASS table, written before the first run.
   the capture cases (the capture wording and `record` itself did not change), an interactive
   session to see the prompt, and a second model.
 
+## Organisers' answers on runtimes and approval (5 Dec 22:48)
+- The developer passed on two Slack answers given to other entrants. One: no list of runtimes is
+  fixed for the scoring machine, plain `sh` is the safest, a plugin that uses `python3` should check
+  for it and fail gracefully and name it in the README (another organiser said `python3` will be
+  there). Two: the plugin is run the way `./try-plugin` does, with the test project's own settings
+  and no auto-approve, so a plugin should not depend on a tool call being approved.
+- Built for the first: every hook now starts through `hooks/run.sh`, which uses only what `sh` has
+  built in. Without `python3` it prints one notice at session start (to the person as a system
+  message, to Claude as context) and is silent for every other event, always with exit 0. A
+  `python3` older than 3.9 gets the same from `hook.py`, before the plugin's modules load. Before
+  this, a missing `python3` made every hook fail to start and left the reporting to Claude Code.
+- Nothing built for the second; it is how the plugin already works. Recording needs one Bash call,
+  and the plugin's own PreToolUse hook approves it. What stays true: a project whose own settings
+  deny or ask for Bash still wins over that approval, and lifting a block the person did not name is
+  refused when nobody can answer.
+- Tests: 5 new unit tests (`tests/test_launcher.py`), 139 pass in all. Two headless runs with the
+  `./try-plugin` flags and the default permission mode, once each, on claude-fable-5-2. Normal PATH:
+  a rule said in passing was recorded, 0 permission denials. PATH without any `python3`: the
+  session-start hook ended with success, and asked what plugins told it, Claude answered that
+  still-true is not running because `python3` is missing. Not run: a machine without `sh`, a real
+  Python older than 3.9 (the test fakes the version), and the capture cases after this change (the
+  capture wording and `record` did not change, only how the hook is started).
+
 ## Architecture
 `python3` standard library, tested with `/usr/bin/python3` (3.9.6). No network.
 
