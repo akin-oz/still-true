@@ -111,16 +111,16 @@ def is_record_command(command, root, cwd):
 NO_VALUE = {"--new", "--separate"}
 
 
-def changes_rule(command):
-    """For a command `is_record_command` accepted: (rule ID, commands the new rule would block) when it
-    retires or replaces a rule, else None. A retire blocks nothing afterwards."""
+def _words(command):
     prefix = _CD.match(command)
     try:
-        words = shlex.split(command[prefix.end():] if prefix else command)
+        return shlex.split(command[prefix.end():] if prefix else command)
     except ValueError:
-        return None
-    if words[:2] == ["still-true", "retire"] and len(words) > 2:
-        return words[2], []
+        return []
+
+
+def _record_flags(words):
+    """The flags of a `still-true record` command with their values, or None for another command."""
     if words[:2] != ["still-true", "record"]:
         return None
     given, at = {}, 2
@@ -130,11 +130,34 @@ def changes_rule(command):
             continue
         given.setdefault(words[at], []).append(words[at + 1] if at + 1 < len(words) else "")
         at += 2
-    if "--replaces" not in given:
-        return None
+    return given
+
+
+def _still_blocked(given):
     # After a failure `--not` is only shown before the command, it does not block.
-    learned = "failure" in given.get("--source", [])
-    return given["--replaces"][0], [] if learned else [c.split() for c in given.get("--not", []) if c.split()]
+    if "failure" in given.get("--source", []):
+        return []
+    return [c.split() for c in given.get("--not", []) if c.split()]
+
+
+def changes_rule(command):
+    """For a command `is_record_command` accepted: (rule ID, commands the new rule would block) when it
+    retires or replaces a rule, else None. A retire blocks nothing afterwards."""
+    words = _words(command)
+    if words[:2] == ["still-true", "retire"] and len(words) > 2:
+        return words[2], []
+    given = _record_flags(words)
+    if not given or "--replaces" not in given:
+        return None
+    return given["--replaces"][0], _still_blocked(given)
+
+
+def retires_line(command):
+    """(the CLAUDE.md line a record command replaces, commands the new rule would block), or None."""
+    given = _record_flags(_words(command))
+    if not given or "--retire-line" not in given:
+        return None
+    return given["--retire-line"][0], _still_blocked(given)
 
 
 def _inside_project(root, folder):

@@ -28,7 +28,7 @@ if tuple(sys.version_info[:2]) < MINIMUM:
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "lib"))
-from st import block, guard, rules, scope, state  # noqa: E402
+from st import block, guard, notes, rules, scope, state  # noqa: E402
 
 CONTRACT = """still-true keeps this project's agreements in committed rule files, so later sessions have them.
 Worth recording: a correction, a decision, a standing preference, a temporary restriction, or how the project turned out to work after a failure. It counts even when said in passing during another task.
@@ -142,6 +142,14 @@ def denied(command, found):
     for rule in found:
         if rule.get("mode") == "block" and block.matches((rule.get("scope") or {}).get("commands") or [], command,
                                                          rule.get("use") or ""):
+            if rule.get("file"):
+                # A `never run` line of CLAUDE.md, read just now. No rule file stands behind it.
+                said = "%s line %d says: %s" % (rule["file"], rule["line"], rule["text"])
+                if rule.get("use"):
+                    said += "\nUse instead: %s" % rule["use"]
+                return {"permissionDecision": "deny", "permissionDecisionReason": said + (
+                    "\nThis command is blocked because of that line. Only the person can change it: they can run "
+                    "the command themselves, or change the line. Do not edit the line to get the command through.")}
             said = rules.describe(rule)
             if rule.get("use"):
                 said += " Use instead: %s" % rule["use"]
@@ -156,20 +164,68 @@ def denied(command, found):
 def lifts_a_block(data, root, command):
     """The block rule this retire or replace would drop without the person having named it, or None.
     A replacement that still blocks every command the old rule blocked is not a lift."""
+    named = scope.named_by_person(data.get("session_id")).ids()
     target = guard.changes_rule(command)
-    if not target:
+    if target:
+        rule_id, still_blocked = target
+        found, _ = rules.load(root)
+        rule = next((r for r in found if r["id"] == rule_id and r.get("mode") == "block"), None)
+        blocked = ((rule or {}).get("scope") or {}).get("commands") or []
+        if rule and not (blocked and all(one in still_blocked for one in blocked)) and rule_id not in named:
+            return rule
+    line = guard.retires_line(command)
+    if line:
+        # `--retire-line` rewrites a CLAUDE.md line; a `never run` line there is a block too.
+        text, still_blocked = line
+        for rule in notes.parse(notes.read(root, "CLAUDE.md") or "", "CLAUDE.md"):
+            if (rule["text"] == text.strip() and rule["scope"]["commands"][0] not in still_blocked
+                    and rule["id"] not in named):
+                return rule
+    return None
+
+
+def ask_about_lines(data, lines):
+    """Ask the person before `never run` lines are removed or weakened, unless their message named them."""
+    named = scope.named_by_person(data.get("session_id")).ids()
+    held = [rule for rule in lines if rule["id"] not in named]
+    if not held:
         return None
-    rule_id, still_blocked = target
-    found, _ = rules.load(root)
-    rule = next((r for r in found if r["id"] == rule_id and r.get("mode") == "block"), None)
-    if rule is None:
+    rule = held[0]
+    return {"permissionDecision": "ask", "permissionDecisionReason": (
+        "still-true: this would remove or weaken a line of %s that blocks a command (line %d: %s). That goes "
+        "through by itself only when the person's own message in this turn names the command `%s`. Otherwise "
+        "the person decides." % (rule["file"], rule["line"], rule["text"], " ".join(rule["scope"]["commands"][0])))}
+
+
+def notes_edit(data, root):
+    """An Edit, Write or MultiEdit of the project's CLAUDE.md that would take a `never run` line away."""
+    tool = data.get("tool_input") or {}
+    path = scope.relative(root, tool.get("file_path"))
+    if path not in notes.FILES or data.get("tool_name") not in ("Edit", "Write", "MultiEdit"):
         return None
-    blocked = (rule.get("scope") or {}).get("commands") or []
-    if blocked and all(command in still_blocked for command in blocked):
+    text = notes.read(root, path)
+    before = notes.parse(text, path) if text else []
+    if not before:
         return None
-    if rule_id in scope.named_by_person(data.get("session_id")).ids():
+    after = notes.after_edit(text, data.get("tool_name"), tool)
+    if after is None:
         return None
-    return rule
+    return ask_about_lines(data, notes.lifted(before, notes.parse(after, path)))
+
+
+def notes_shell_change(data, root, command, lines):
+    """A shell command that could change a CLAUDE.md with `never run` lines: what it leaves cannot be
+    told beforehand, so every such line of that file counts as at risk."""
+    if not lines:
+        return None
+    start, touched = data.get("cwd") or str(root), set()
+    for named, could_change in block.files_named(command):
+        path = scope.relative(root, os.path.normpath(os.path.join(start, named))) if could_change else None
+        if path in notes.FILES:
+            touched.add(path)
+        elif path == ".claude":
+            touched.add(".claude/CLAUDE.md")
+    return ask_about_lines(data, [rule for rule in lines if rule["file"] in touched])
 
 
 def before_running(data, command, found):
@@ -213,7 +269,7 @@ def respond(data):
         # Which blocks the person names in this message; the next message starts again from nothing.
         named = []
         try:
-            named = scope.blocks_named(rules.load(root)[0], data.get("prompt") or "")
+            named = scope.blocks_named(rules.load(root)[0] + notes.never_run(root), data.get("prompt") or "")
         finally:
             # Also when reading the rules failed: an earlier message must not go on counting.
             scope.named_by_person(data.get("session_id")).replace(named)
@@ -234,12 +290,12 @@ def respond(data):
         if block.touches_rules(tool.get("command", "")):
             return TAMPER
         found, _, _ = live(root)
-        command = tool.get("command", "")
-        return (denied(command, found) or before_running(data, command, found)
-                or shell_file_rules(data, root, command, found))
+        command, lines = tool.get("command", ""), notes.never_run(root)
+        return (denied(command, found + lines) or notes_shell_change(data, root, command, lines)
+                or before_running(data, command, found) or shell_file_rules(data, root, command, found))
     if event == "PreToolUse":
         found, _, _ = live(root)
-        return file_rules(data, root, found)
+        return notes_edit(data, root) or file_rules(data, root, found)
     if event == "SessionStart":
         for_agent(data).forget_session()
         found, broken, notices = live(root)
