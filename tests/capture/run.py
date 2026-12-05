@@ -41,7 +41,7 @@ def run_case(case, project, args):
     env.pop("CLAUDE_CODE_PLUGIN_DIRS", None)
     env.pop("CLAUDECODE", None)
     cmd = ["claude", "-p", (case["task"] + "\n\n" + case["remark"]).strip(),
-           "--setting-sources", "project,local", "--plugin-dir", str(HERE / "stub"),
+           "--setting-sources", "project,local", "--plugin-dir", str(args.plugin),
            "--permission-mode", case.get("mode", "acceptEdits"),
            "--output-format", "stream-json", "--verbose"]
     if args.model:
@@ -59,7 +59,7 @@ def run_case(case, project, args):
         except ValueError:
             continue
         if event.get("subtype") == "init":
-            out["loaded"] = any(p.get("name") == "still-true-stub" for p in event.get("plugins", []))
+            out["loaded"] = any(str(p.get("name")).startswith("still-true") for p in event.get("plugins", []))
             out["model"] = event.get("model")
         if event.get("type") == "assistant":
             for block in event["message"].get("content", []):
@@ -101,6 +101,7 @@ def main():
     parser.add_argument("--nudge", action="store_true")
     parser.add_argument("--probe", action="store_true")
     parser.add_argument("--model")
+    parser.add_argument("--plugin", type=lambda v: pathlib.Path(v).resolve(), default=HERE / "stub")
     args = parser.parse_intermixed_args()
     data = json.loads((HERE / "cases.json").read_text())
     cases = PROBES if args.probe else data["positives"] + data["negatives"]

@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""still-true record | list"""
+import argparse
+import pathlib
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "lib"))
+from st import rules  # noqa: E402
+
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        # argparse quotes the input in its message, which could be a secret.
+        sys.stderr.write("still-true: wrong or missing option. Nothing was written. See `still-true record -h`.\n")
+        sys.exit(2)
+
+
+def build_parser():
+    parser = Parser(prog="still-true", allow_abbrev=False)
+    verbs = parser.add_subparsers(dest="verb", required=True, parser_class=Parser)
+    verbs.add_parser("list", help="show the rules of this project")
+    record = verbs.add_parser("record", allow_abbrev=False, help="add or replace one rule")
+    record.add_argument("--rule", required=True, help="the rule, one sentence")
+    record.add_argument("--why", required=True, help="the reason, or 'not given'")
+    record.add_argument("--quote", required=True, help="the person's words, as reported by the agent")
+    how = record.add_mutually_exclusive_group()
+    how.add_argument("--new", action="store_true")
+    how.add_argument("--replaces", metavar="ID")
+    how.add_argument("--duplicate", metavar="ID")
+    record.add_argument("--paths", help="comma-separated globs the rule applies to")
+    record.add_argument("--words", help="comma-separated task words the rule applies to")
+    record.add_argument("--not", dest="banned", action="append", help="a command that must not run")
+    record.add_argument("--use", help="the command to run instead")
+    record.add_argument("--check", action="append", help="KIND:VALUE that must stay true")
+    record.add_argument("--until", action="append", help="KIND:VALUE that ends the rule")
+    record.add_argument("--source", choices=("prompt", "claude-md", "failure"), default="prompt")
+    record.add_argument("--retire-line", help="exact CLAUDE.md line this rule replaces")
+    return parser
+
+
+def main():
+    args = build_parser().parse_args()
+    root = rules.project_root(pathlib.Path.cwd())
+    if args.verb == "list":
+        found, broken = rules.load(root)
+        for rule in found:
+            print(rules.describe(rule))
+        for name in broken:
+            print("still-true: could not read %s" % name)
+        print("%d rules." % len(found))
+        return 0
+    try:
+        print("\n".join(rules.record(root, args)))
+    except rules.Refused as refused:
+        message, listing = refused.args[0], refused.args[1:]
+        if listing:
+            print("\n".join(listing))
+        sys.stderr.write(message + "\n")
+        return 1
+    except Exception:  # fail closed, and never echo input
+        sys.stderr.write("still-true: internal error. The rule may not have been written.\n")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
