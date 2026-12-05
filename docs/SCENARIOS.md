@@ -1,5 +1,7 @@
 # Scenario kinds
 
+> **Status, 5 Dec: pre-kick-off draft, not updated.** It names things that were not built: `still-true stats`, `still-true selftest`, `docs/STATUS.md`, sealed eval cases in `evals/`, and `.md` rule files (rules are JSON). What exists is in `README.md` and `docs/DESIGN.md`.
+
 Drafted 1 Dec, before kick-off. These are **kinds** of situation, not cases. At kick-off, map each
 practice-app situation to a kind, then write the cases. The final round uses new versions of the
 practice situations, so every kind needs variations, and nothing from the practice app is hard-coded.

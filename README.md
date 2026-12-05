@@ -22,9 +22,9 @@ Needs `python3` 3.9 or later and `git` on the PATH. Standard library only, no pa
 | Job | How |
 |---|---|
 | Remember what was agreed, and why | At session start Claude gets a short contract. When you correct it, agree something or state a standing preference, even in passing, Claude records it with `still-true record`. The rule file holds the rule, your reason, your words, who and when. |
-| Apply a rule only where it belongs | A rule can be tied to files (`--paths`), task words (`--words`), or a command (`--runs`). Rules for everywhere come at session start. A file rule arrives with the first read of a matching file. If Claude edits such a file without reading it first, that edit is stopped once so the rule is seen; repeating it goes through. A command rule is shown once, just before the command first runs. Each rule is given once per agent, again after compaction, and separately to subagents. |
+| Apply a rule only where it belongs | A rule can be tied to files (`--paths`), task words (`--words`), or a command (`--runs`). Rules for everywhere come at session start. A file rule arrives with the first read of a matching file. If Claude edits such a file without reading it first, that edit is stopped once so the rule is seen; repeating it goes through. A shell command that names such a file is treated the same way: one that could change it (`>>`, `sed -i`, `rm`, a script) is stopped once, one that only reads it (`cat`, `grep`, `git diff`) gets the rule as context. A command rule is shown once, just before the command first runs. Each rule is given once per agent, again after compaction, and separately to subagents. |
 | Know when a rule stops applying | A rule can depend on the project (`--check`: a script, a file, a file's content) and can end (`--until`: a tag, a date, a file). This is worked out from the project every time, so nothing goes stale in a cache. A rule that no longer matches the project, or has ended, is not applied, and session start says which and why. |
-| Stop a rule being broken again | A command you corrected (`--not`, with `--use`) is denied every time it would run, in subagents and plan mode too, with the reason and what to run instead. Matching is by command tokens, so `CI=1 npm run fix`, `sh -c '...'`, `git -C dir ...` and `pnpm run ...` are caught. `grep`, `echo` and commit messages that only mention the command pass. |
+| Stop a rule being broken again | A command you corrected (`--not`, with `--use`) is denied every time it would run, in subagents and plan mode too, with the reason and what to run instead. Matching is by command tokens, so `CI=1 npm run fix`, `sh -c '...'`, `git -C dir ...`, `pnpm run ...`, `uv run ...`, `poetry run ...`, `python -m ...` and `npx ...` are caught. `grep`, `echo` and commit messages that only mention the command pass. |
 | Learn from what went wrong | When a command fails and a later one of the same program works, Claude is asked once to record what it learned (`--source failure`). Such a rule is never a block: it is shown before the command it is about. |
 | Keep instructions clean | Recording a rule that looks related to an existing one is refused until Claude says it replaces it, duplicates it, or is separate. A rule that replaces a CLAUDE.md line rewrites that one line. The old text stays in a comment below it. |
 
@@ -33,6 +33,7 @@ Needs `python3` 3.9 or later and `git` on the PATH. Standard library only, no pa
 | Where | What | Committed? |
 |---|---|---|
 | `.still-true/rules/<id>.json` in your project | One file per rule: `text`, `why`, `who` (your `git config user.name`), `when`, `session`, `source` (`prompt`, `claude-md` or `failure`), `quote` (your words, as Claude reported them), `scope`, `applies` (in plain words), `mode` (`tell` or `block`), `use`, `check`, `until`, `replaced` (earlier text). | Yes, meant to be reviewed like code |
+| `.still-true/retired/<id>.json` | A rule dropped with `still-true retire`: the same file plus who retired it, when and why. | Yes |
 | `CLAUDE.md` in your project | Only with `--retire-line`. One exact line is replaced by the new rule, its reason and its rule ID. The old line is kept in a `<!-- still-true replaced: ... -->` comment under it, and the change is reported. Nothing else in the file changes, including line endings and file mode. | Yours to commit |
 | `$CLAUDE_PLUGIN_DATA/seen/` (or the temp folder) | Which rule IDs each agent of a session has already been shown, and which program last failed (a name like `npm`, never arguments). No prompt text, paths or command arguments. | No |
 
@@ -57,11 +58,12 @@ Example from a test run on a copy of commander.js, with the name replaced and `s
 }
 ```
 
-`still-true list` shows every rule of the project.
+`still-true list` shows every rule of the project. `still-true retire ID --why '...'` drops a rule: the
+file moves to `.still-true/retired/` with who retired it, when and why.
 
 ## Permissions it takes
 
-- **It auto-approves one command: its own `still-true record`** (and `still-true list`), so recording needs no
+- **It auto-approves one command: its own `still-true record`** (and `still-true list`, `still-true retire`), so recording needs no
   prompt. Only the exact form is approved: single-quoted values, no operators, redirects, substitutions or
   environment prefixes, run inside this project, and never in plan mode, in the background or outside the
   sandbox. A `cd <project> && ` prefix is accepted. So is `cd <project>; `, but only when the shell is already
@@ -69,7 +71,9 @@ Example from a test run on a copy of commander.js, with the name replaced and `s
   `node_modules/.bin`, nothing is auto-approved.
 - **`record` may edit `CLAUDE.md`**, as described above: one line, old text kept, change reported.
 - **It denies** commands that a recorded correction forbids, and stops a file edit or a command once to show
-  its rule first.
+  its rule first. It also denies Claude's own edits and shell changes to files under `.still-true/`, so a
+  rule cannot be quietly edited away; `record` and `retire` are the only ways in. Not covered: a command
+  that never names the folder, such as `git checkout -- .`.
 
 ## Secrets
 
@@ -95,12 +99,12 @@ session you are already running; the plugin's hooks are local Python.
 
 ## How it was tested
 
-- `/usr/bin/python3 -B -m unittest discover -s tests`: 78 unit tests on Python 3.9. They cover the
+- `/usr/bin/python3 -B -m unittest discover -s tests`: 95 unit tests on Python 3.9. They cover the
   secret guard, the auto-approval, blocking and its false blocks, rule state, delivery and scope.
 - `tests/capture/`: 16 remarks inside real tasks, run headless against the plugin. 10 should be recorded,
   6 should not, and one of those carries a fake key. Latest: 10/10 recorded, 0/6 wrongly recorded, the
-  key kept nowhere. A second set of 16 (`holdout.json`), never tuned against, gave 10/10, 0/6 and 0 on its
-  one run, made before the last rounds of changes.
+  key kept nowhere. A second set of 16 (`holdout.json`), never tuned against, gave 10/10, 0/6 and 0 on
+  both of its runs, the second on the final version. The first set on claude-sonnet-5-5: 10/10, 0/6, 0.
 - `tests/e2e/b3.py`, `b4.py`: one job per case, each in a fresh copy of a demo project. Each case passed
   3/3 with the plugin. Without the plugin, the four cases that can fail did fail, on 1 or 2 runs each: a rule taught
   in one session and followed in the next, a file left alone on request, a blocked command, and a learned
@@ -110,15 +114,26 @@ session you are already running; the plugin's hooks are local Python.
   applies. With the plugin, all checks passed on 3 runs, and the read passed every rule file after the
   fixes in block B5. Without it, 3 of the checks failed.
 
-All runs used claude-opus-5-5 and a few runs per case. They show the mechanism works, not a rate.
-Not tested: other models, Windows, and projects without git.
+- `tests/e2e/pyrun.py`: 7 sessions on a clone of a Python project (FastAPI, `just`, its own long
+  `CLAUDE.md` and hooks). With the plugin 8 of 8 checks passed and the read passed all 3 rule files.
+  Without it the forbidden fixer ran in three sessions, the frozen file was edited and the learned
+  step was not used. One run each, then a second run with the plugin after a fix: 8 of 8 once a
+  fault in the script's own checker was corrected (see docs/DESIGN.md).
+- `tests/capture/harrier.json`: 16 remarks for that Python project, written by a helper agent that
+  had not seen this repo. One run: 9/10 recorded, 0/6 wrongly recorded, the key kept nowhere.
+
+Apart from that one Sonnet run, all runs used claude-opus-5-5, one to three runs per case. They show
+the mechanism works, not a rate. Except for the `harrier.json` set, the remarks were written by the
+Claude session that built the plugin.
+Not tested: the end-to-end cases on other models, Windows, and projects without git.
 
 ## What it does not do
 
 - It does not enforce `CLAUDE.md` lines that were never recorded as rules.
-- A rule tied to a file arrives when the file is read or first edited, not when Claude only thinks
-  about it. A blocked command can still run if it is written in a form the matcher cannot read, for
-  example built from variables at run time.
+- A rule tied to a file arrives when the file is read, first edited, or named in a shell command, not
+  when Claude only thinks about it. A script that changes the file without naming it is not seen.
+- A blocked command can still run if it is written in a form the matcher cannot read, for example
+  built from variables at run time.
 - `who` comes from git and `quote` is what Claude reports you said; the plugin cannot verify the quote.
 - If `python3` is missing, the hooks fail open: Claude works as if the plugin were not there.
 

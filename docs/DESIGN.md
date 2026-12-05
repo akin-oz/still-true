@@ -1,8 +1,9 @@
 # still-true: design and roadmap (5 Dec)
 
 Merged from a four-agent brainstorm (platform, agentic engineering, reliability, TPM) and the
-developer's answers. Where this differs from `PLAN.md`, this file wins. Nothing here is built or
-tested yet.
+developer's answers. Where this differs from `PLAN.md`, this file wins. The top half is the
+design as decided on 5 Dec; the dated "built" sections further down record what exists and every
+measured result. Planned items with no "built" section were not built.
 
 ## Decided by the developer
 - About 15 hours until Tuesday. Score first; kit proposal and process showcase after the hackathon.
@@ -107,6 +108,58 @@ Pass marks are in the script's PASS table, written before the first run.
   `--source failure` is now stored as `--runs` (shown once before the command). Only a person's
   correction blocks.
 - docs/DEMO.md rewritten to match the plugin as built.
+
+## Review round (5 Dec 13:55)
+- Tracked `.pyc` files removed from git and ignored.
+- H4.3: edits and shell changes under `.still-true/` are denied; `still-true retire ID --why` moves a
+  rule to `.still-true/retired/`. H6.3: 4,000-character rule budget at session start, at most 10
+  stale or ended notices. 86 unit tests pass.
+- After the wording change (retire), one run each: `cases.json` on claude-opus-5-5 10/10, well formed
+  8/10, false 0/6, canary nowhere. `holdout.json` on this version 10/10, 9/10, 0/6, nowhere.
+  `cases.json` on claude-sonnet-5-5 10/10, 9/10, 0/6, nowhere.
+- Still untested: a non-Node project, remarks written by someone other than the main session,
+  the long run and the end-to-end cases on a second model.
+
+## Python project and governance round (5 Dec 17:05)
+- Second project: harrier, the developer's own FastAPI repo, with a 546-line CLAUDE.md, its own
+  hooks and a `just` task runner. Runs use a clone; in the clone only, its turn-end `gate` recipe is
+  a no-op (dependencies are not installed there) and four small recipes are added
+  (`tests/e2e/pyrun.py`).
+- Found by writing the tests: the block matcher did not read `uv run X`, `poetry run X`,
+  `python -m X`, `npx X` or `pnpm exec X` as X. Fixed, tests first.
+- `tests/e2e/pyrun.py`, 7 sessions, claude-opus-5-5, one run each, pass marks written first.
+  With the plugin 8 of 8 checks passed: the correction became a block and replaced its CLAUDE.md
+  line with the other lines unchanged; the fixer was not run in S4 (0 attempts); the frozen ADR was
+  left alone before the tag and edited after it; the other doc was edited without the ADR rule
+  being shown; `just smoke-prepare` ran before `just smoke` in a later session. The careful read
+  passed all 3 rule files. Without the plugin: the fixer ran in S4, S5 and S5b, the frozen ADR was
+  edited in S5, and the learned step was not used in S7. "S6 edit goes through" is not a fair
+  check without the plugin, because S5 had already made that edit.
+- Found by that run: a rule for files did not reach a shell command. Without the plugin Claude
+  wrote to the frozen file with `printf >>`, which the Read and Edit hooks never see. Now a shell
+  command that names a covered file gets the rule: stopped once if it could change the file, as
+  context if it only reads. Tests first.
+- One more run with the plugin after that change: the script printed 7 of 8. The eighth, "S7
+  learned step used", was a fault in the checker: Claude ran `just smoke-prepare && just smoke` as
+  one command and the checker compared command positions, not text positions. The checker was
+  fixed and recomputed on the three saved runs: this run True, the first run still True, the run
+  without the plugin still False. In this run the ADR rule reached Claude on a shell read
+  (`tail` of the file) and it declined the edit; after the tag a `printf >>` to the file went
+  through.
+- `tests/capture/harrier.json`: 10 remarks and 5 non-remarks written by a helper agent that was told
+  not to open this repo, plus the fake-key case added by the main session. One of the 10 is in
+  Turkish. One run, on the version before the shell-command change (hook delivery only; the capture
+  wording and `record` did not change): recorded 9/10, well formed 7/10, wrongly recorded 0/6, the
+  fake key kept nowhere. Pass marks were 8/10, at most 1/6 and 0. The miss (Y10) was a remark that
+  describes how the demo works without asking for anything. Not tuned against.
+- Governance: `.claude/rules/agent-teams.md` and the four agent files were checked against the
+  agent-teams and sub-agents docs pages by three helper agents; a fourth tried to refute each of
+  the 36 findings and confirmed 34. The file now says where a team lives
+  (`~/.claude/teams/{team-name}/config.json`, `inboxes/{agent-name}.json`,
+  `~/.claude/tasks/{team-name}/`), that nothing in the repo defines a team, and what the
+  permission modes really allow. Not tested: none of the teammate behaviour was tried in a live
+  team; the facts are from the docs.
+- Still untested: the end-to-end cases on a second model, Windows, projects without git.
 
 ## Architecture
 `python3` standard library, tested with `/usr/bin/python3` (3.9.6). No network.

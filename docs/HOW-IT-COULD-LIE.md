@@ -1,5 +1,18 @@
 # How still-true could lie
 
+> **Status, 5 Dec: pre-kick-off draft, not updated.** It names things that were not built: `still-true stats`, `still-true selftest`, `docs/STATUS.md`, sealed eval cases in `evals/`, and `.md` rule files (rules are JSON). What exists is in `README.md` and `docs/DESIGN.md`.
+
+## As built, 5 Dec
+| Row | State |
+|---|---|
+| H1.2 check cannot run | Partly. The state is `unknown`, but an unknown rule is still applied and no reason is printed. Test: `tests/test_b4.py` State |
+| H3.1 stale or ended rule delivered | Built. State is computed at every delivery. Test: `tests/test_b4.py` |
+| H4.3 agent edits or deletes rule files | Built. Edit, Write and shell changes under `.still-true/` are denied; `still-true retire` is the reviewable way out. Not covered: a command that never names the folder, such as `git checkout -- .` or `git stash`. Test: `tests/test_tamper.py` |
+| H6.2 unreadable rule file | Built. Named at session start. Test: `tests/test_hook.py` |
+| H6.3 session-start text too long | Built. 4,000-character budget for rules, overflow counted. Test: `tests/test_tamper.py` with 200 rules |
+| H4.5 invented quote | Not built. `quote` is what Claude reports; the README says so |
+| Every other row | Not built or not checked: no selftest, no followed/blocked ledger, no sealed cases |
+
 Written 1 Dec, before kick-off. The approach is borrowed from rust-anything's self-audit
 (`docs/audit/README.md` in that repo): list every way the tool can state or accept something false,
 then give each one a guard and a test that proves the guard holds.

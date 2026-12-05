@@ -1,5 +1,7 @@
 # Plan: "Never say it twice" (Proxify Agentic Engineering hackathon)
 
+> **Status, 5 Dec: pre-kick-off draft, not updated.** It names things that were not built: `still-true stats`, `still-true selftest`, `docs/STATUS.md`, sealed eval cases in `evals/`, and `.md` rule files (rules are JSON). What exists is in `README.md` and `docs/DESIGN.md`.
+
 ## Kick-off changes (4 Dec): read this first, it overrides the rest
 
 Source: the brief on the hackathon page and the starter kit. Details in `docs/ASSUMPTIONS.md`.

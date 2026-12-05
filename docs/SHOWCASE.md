@@ -1,5 +1,7 @@
 # Showcase: what each practice looks like in this build
 
+> **Status, 5 Dec: pre-kick-off draft, not updated.** It names things that were not built: `still-true stats`, `still-true selftest`, `docs/STATUS.md`, sealed eval cases in `evals/`, and `.md` rule files (rules are JSON). What exists is in `README.md` and `docs/DESIGN.md`.
+
 Written 1 Dec, before kick-off. It maps the organiser's four-area practice framework to concrete,
 visible evidence in this repo and in its session logs.
 
