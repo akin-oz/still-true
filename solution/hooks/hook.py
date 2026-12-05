@@ -4,6 +4,28 @@ import os
 import pathlib
 import sys
 
+MINIMUM = (3, 9)
+TOO_OLD = ("still-true is installed but not running in this session: it needs python3 %d.%d or later, and the "
+           "python3 on the PATH is older. No project rules are recorded, shown or enforced, and the `still-true` "
+           "command may not work. Say this to the person once, then work as usual." % MINIMUM)
+
+
+def step_aside():
+    """On an older Python: one notice at session start, silence for every other event. Never an error."""
+    try:
+        if json.load(sys.stdin).get("hook_event_name") == "SessionStart":
+            print(json.dumps({
+                "systemMessage": "still-true is not running: it needs python3 %d.%d or later on the PATH." % MINIMUM,
+                "hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": TOO_OLD}}))
+    except Exception:
+        pass
+    sys.exit(0)
+
+
+# Before the plugin's own modules are loaded: they are written for 3.9 and later.
+if tuple(sys.version_info[:2]) < MINIMUM:
+    step_aside()
+
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "lib"))
 from st import block, guard, rules, scope, state  # noqa: E402
