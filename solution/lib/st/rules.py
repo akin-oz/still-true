@@ -69,10 +69,12 @@ def _inside(root, path):
 
 
 def _write(path, text):
+    """Replace the file in one step, keeping its line endings as given and its mode."""
+    mode = path.stat().st_mode & 0o777 if path.exists() else 0o644
     handle, temp = tempfile.mkstemp(dir=str(path.parent), prefix=".tmp-")
-    with os.fdopen(handle, "w", encoding="utf-8") as stream:
+    with os.fdopen(handle, "w", encoding="utf-8", newline="") as stream:
         stream.write(text)
-    os.chmod(temp, 0o644)
+    os.chmod(temp, mode)
     os.replace(temp, str(path))
 
 
@@ -103,10 +105,14 @@ def record(root, args):
         if old is None:
             raise Refused("No rule has that ID. To replace a CLAUDE.md line, use --new with --retire-line.")
     who = git(root, "config", "user.name") or "user"
+    session = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    if guard.find_secret([session], root):
+        session = ""
     history = list(old.get("replaced", [])) + [old["text"]] if old else []
     if args.retire_line:
         history.append(args.retire_line)
-    reason = guard.find_secret(inputs + history + [who], root)
+    # The author comes from git, not from the agent: .env often repeats it, so check only its shape.
+    reason = guard.find_secret(inputs + history, root) or guard.shape_of_secret(who)
     if reason:
         raise Refused("Not recorded: %s. Nothing was written. Do not retry with the value reworded." % reason)
 
@@ -120,19 +126,26 @@ def record(root, args):
     if any(rule["text"].lower() == args.rule.lower() for rule in existing if rule is not old):
         raise Refused("A rule with this text already exists.")
 
-    notes, lines = root / "CLAUDE.md", []
+    notes, lines, plain = root / "CLAUDE.md", [], []
     if args.retire_line:
+        # CLAUDE.md follows `@path` as an import and hides what is inside a comment.
+        if re.search(r"^@|\s@[~./]|<!--|-->", args.rule):
+            raise Refused("A rule written into CLAUDE.md cannot start an import or a comment.")
         _inside(root, notes)
-        lines = notes.read_text(encoding="utf-8").split("\n") if notes.is_file() else []
-        if lines.count(args.retire_line) != 1:
+        if notes.is_file():
+            with notes.open(encoding="utf-8", newline="") as stream:
+                lines = stream.read().split("\n")
+        plain = [line.rstrip("\r") for line in lines]
+        if plain.count(args.retire_line) != 1:
             raise Refused("--retire-line must match exactly one whole line of CLAUDE.md.")
 
     banned = [command.split() for command in args.banned or [] if command.split()]
-    rule_id = _slug(args.rule, set(by_id))
+    # Unreadable files keep their names too, so they are never written over.
+    rule_id = _slug(args.rule, set(by_id) | {path.stem for path in (root / FOLDER).glob("*.json")})
     rule = {
         "id": rule_id, "text": args.rule, "why": args.why, "who": who,
         "when": time.strftime("%Y-%m-%d"),
-        "session": os.environ.get("CLAUDE_CODE_SESSION_ID", ""),
+        "session": session,
         "source": args.source, "quote": args.quote,
         "scope": {"commands": banned, "paths": _split(args.paths), "words": _split(args.words)},
         "mode": "block" if banned else "tell",
@@ -152,8 +165,10 @@ def record(root, args):
             path.unlink()
         said.append("It replaces %s; the old text is kept in the new file." % old["id"])
     if args.retire_line:
-        at = lines.index(args.retire_line)
-        lines[at] = "%s\n<!-- still-true replaced: %s -->" % (args.rule, args.retire_line.replace("--", "- -"))
+        at = plain.index(args.retire_line)
+        end = "\r" if lines[at].endswith("\r") else ""
+        kept = re.sub("-(?=-)", "- ", args.retire_line)
+        lines[at] = "%s%s\n<!-- still-true replaced: %s -->%s" % (args.rule, end, kept, end)
         _write(notes, "\n".join(lines))
         said.append("Changed one line of CLAUDE.md; the old line is kept in a comment below it.")
     return said

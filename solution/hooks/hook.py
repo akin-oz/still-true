@@ -32,7 +32,8 @@ def respond(data):
         tool = data.get("tool_input", {})
         if (data.get("permission_mode") != "plan" and not tool.get("run_in_background")
                 and not tool.get("dangerouslyDisableSandbox")
-                and guard.is_record_command(tool.get("command", ""), project(data))):
+                and guard.is_record_command(tool.get("command", ""), project(data),
+                                            data.get("cwd") or str(project(data)))):
             return {"permissionDecision": "allow", "permissionDecisionReason": "still-true record"}
     if event == "SessionStart":
         root = project(data)
