@@ -124,9 +124,30 @@ def denied(command, found):
             if rule.get("use"):
                 said += " Use instead: %s" % rule["use"]
             return {"permissionDecision": "deny", "permissionDecisionReason": said + (
-                "\nThis command is blocked by an agreed project rule. If the person now wants it, they can run it "
-                "themselves, or the rule can be replaced with `still-true record --replaces %s`." % rule["id"])}
+                "\nThis command is blocked by an agreed project rule. Only the person can lift it: they can run "
+                "the command themselves, or say in their own message that it is allowed again. When their message "
+                "names the command or the rule ID, `still-true retire %s --why '...'` goes through; otherwise they "
+                "are asked first." % rule["id"])}
     return None
+
+
+def lifts_a_block(data, root, command):
+    """The block rule this retire or replace would drop without the person having named it, or None.
+    A replacement that still blocks every command the old rule blocked is not a lift."""
+    target = guard.changes_rule(command)
+    if not target:
+        return None
+    rule_id, still_blocked = target
+    found, _ = rules.load(root)
+    rule = next((r for r in found if r["id"] == rule_id and r.get("mode") == "block"), None)
+    if rule is None:
+        return None
+    blocked = (rule.get("scope") or {}).get("commands") or []
+    if blocked and all(command in still_blocked for command in blocked):
+        return None
+    if rule_id in scope.named_by_person(data.get("session_id")).ids():
+        return None
+    return rule
 
 
 def before_running(data, command, found):
@@ -167,6 +188,13 @@ def respond(data):
     root = project(data)
     if event == "UserPromptSubmit":
         found, _, _ = live(root)
+        # Which blocks the person names in this message; the next message starts again from nothing.
+        named = []
+        try:
+            named = scope.blocks_named(rules.load(root)[0], data.get("prompt") or "")
+        finally:
+            # Also when reading the rules failed: an earlier message must not go on counting.
+            scope.named_by_person(data.get("session_id")).replace(named)
         fresh = for_agent(data).take(scope.for_prompt(found, data.get("prompt") or ""))
         return {"additionalContext": "\n".join([PER_PROMPT] + [rules.describe(rule) for rule in fresh])}
     if event == "PreToolUse" and data.get("tool_name") == "Bash":
@@ -174,6 +202,12 @@ def respond(data):
         if (data.get("permission_mode") != "plan" and not tool.get("run_in_background")
                 and not tool.get("dangerouslyDisableSandbox")
                 and guard.is_record_command(tool.get("command", ""), root, data.get("cwd") or str(root))):
+            held = lifts_a_block(data, root, tool.get("command", ""))
+            if held:
+                return {"permissionDecision": "ask", "permissionDecisionReason": (
+                    "still-true: this would lift a block the person set (rule %s: %s). The plugin approves that by "
+                    "itself only when the person's own message in this turn names the blocked command or the rule "
+                    "ID. Otherwise the person decides." % (held["id"], str(held.get("text") or "").rstrip(".")))}
             return {"permissionDecision": "allow", "permissionDecisionReason": "still-true record"}
         if block.touches_rules(tool.get("command", "")):
             return TAMPER

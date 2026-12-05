@@ -2,6 +2,7 @@
 import os
 import pathlib
 import re
+import shlex
 import subprocess
 
 # Prefixes count only at the start of a word, so the middle of a hyphenated word is never read as a key.
@@ -105,6 +106,35 @@ def is_record_command(command, root, cwd):
     if not _inside_project(root, cwd) or _lookalike(root, cwd):
         return False
     return bool(RECORD_COMMAND.fullmatch(command))
+
+
+NO_VALUE = {"--new", "--separate"}
+
+
+def changes_rule(command):
+    """For a command `is_record_command` accepted: (rule ID, commands the new rule would block) when it
+    retires or replaces a rule, else None. A retire blocks nothing afterwards."""
+    prefix = _CD.match(command)
+    try:
+        words = shlex.split(command[prefix.end():] if prefix else command)
+    except ValueError:
+        return None
+    if words[:2] == ["still-true", "retire"] and len(words) > 2:
+        return words[2], []
+    if words[:2] != ["still-true", "record"]:
+        return None
+    given, at = {}, 2
+    while at < len(words):
+        if words[at] in NO_VALUE:
+            at += 1
+            continue
+        given.setdefault(words[at], []).append(words[at + 1] if at + 1 < len(words) else "")
+        at += 2
+    if "--replaces" not in given:
+        return None
+    # After a failure `--not` is only shown before the command, it does not block.
+    learned = "failure" in given.get("--source", [])
+    return given["--replaces"][0], [] if learned else [c.split() for c in given.get("--not", []) if c.split()]
 
 
 def _inside_project(root, folder):

@@ -48,7 +48,8 @@ class RuleFilesProtected(Base):
             with self.subTest(command):
                 self.assertNotEqual(self.bash(command).get("permissionDecision"), "deny", command)
 
-    def test_retire_command_is_auto_approved(self):
+    def test_retire_command_is_auto_approved_once_the_person_names_the_block(self):
+        self.send("UserPromptSubmit", prompt="npm run lint:fix is fine again, drop that rule")
         out = self.bash("still-true retire no-fix --why 'the person dropped it'")
         self.assertEqual(out.get("permissionDecision"), "allow")
 

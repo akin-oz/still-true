@@ -67,6 +67,38 @@ def for_prompt(rules, prompt):
     return [r for r in rules if any(w.lower() in words for w in _scope(r).get("words") or [])]
 
 
+SCRIPT_RUNNERS = ("npm", "pnpm", "yarn", "bun")
+PERSON = "-person"
+
+
+def _stands_in(text, piece):
+    """True when the piece is in the text as a word of its own, not inside a longer one."""
+    return bool(re.search(r"(?<![A-Za-z0-9:_-])" + re.escape(piece) + r"(?![A-Za-z0-9:_-])", text))
+
+
+def blocks_named(rules, prompt):
+    """IDs of the block rules that the person's message names: by the blocked command, by the rule ID,
+    or by a script name that is no ordinary word (`lint:fix`, not `fix`)."""
+    text, named = " ".join((prompt or "").split()), []
+    for rule in rules:
+        if rule.get("mode") != "block":
+            continue
+        pieces = [rule["id"]]
+        for command in _scope(rule).get("commands") or []:
+            pieces.append(" ".join(command))
+            if (len(command) == 3 and command[0] in SCRIPT_RUNNERS and command[1] == "run"
+                    and re.search("[^A-Za-z]", command[2])):
+                pieces.append(command[2])
+        if any(piece and _stands_in(text, piece) for piece in pieces):
+            named.append(rule["id"])
+    return named
+
+
+def named_by_person(session):
+    """The store of block rules the person named in the current turn. One per session, rule IDs only."""
+    return Seen(session, PERSON)
+
+
 def _content_words(text):
     return {w for w in re.findall(r"[a-z][a-z0-9]{3,}", text.lower()) if w not in STOP}
 
@@ -117,6 +149,13 @@ class Seen:
         if item not in known:
             self.folder.mkdir(parents=True, exist_ok=True)
             self.path.write_text(json.dumps(sorted(known | {item})))
+
+    def replace(self, items):
+        """Keep exactly these items, dropping what was kept before."""
+        items = set(items)
+        if items != self.ids():
+            self.folder.mkdir(parents=True, exist_ok=True)
+            self.path.write_text(json.dumps(sorted(items)))
 
     def discard(self, item):
         known = self.ids()
