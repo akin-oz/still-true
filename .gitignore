@@ -1,2 +1,4 @@
 .test-budget/
 .idea/
+__pycache__/
+*.pyc
