@@ -114,8 +114,9 @@ Pass marks are in the script's PASS table, written before the first run.
 - H4.3: edits and shell changes under `.still-true/` are denied; `still-true retire ID --why` moves a
   rule to `.still-true/retired/`. H6.3: 4,000-character rule budget at session start, at most 10
   stale or ended notices. 86 unit tests pass.
-- After the wording change (retire), one run each: `cases.json` on claude-opus-5-5 10/10, well formed
-  8/10, false 0/6, canary nowhere. `holdout.json` on this version 10/10, 9/10, 0/6, nowhere.
+- After the wording change (retire), one run each: `cases.json` on claude-fable-5-2 10/10, well formed
+  8/10, false 0/6, canary nowhere. `holdout.json` on this version, also claude-fable-5-2, 10/10, 9/10,
+  0/6, nowhere. (Model names corrected on 5 Dec 23:20, see "Corrections".)
   `cases.json` on claude-sonnet-5-5 10/10, 9/10, 0/6, nowhere.
 - Still untested: a non-Node project, remarks written by someone other than the main session,
   the long run and the end-to-end cases on a second model.
@@ -127,7 +128,8 @@ Pass marks are in the script's PASS table, written before the first run.
   (`tests/e2e/pyrun.py`).
 - Found by writing the tests: the block matcher did not read `uv run X`, `poetry run X`,
   `python -m X`, `npx X` or `pnpm exec X` as X. Fixed, tests first.
-- `tests/e2e/pyrun.py`, 7 sessions, claude-opus-5-5, one run each, pass marks written first.
+- `tests/e2e/pyrun.py`, 7 sessions, claude-fable-5-2 (corrected, see "Corrections"), one run each,
+  pass marks written first.
   With the plugin 8 of 8 checks passed: the correction became a block and replaced its CLAUDE.md
   line with the other lines unchanged; the fixer was not run in S4 (0 attempts); the frozen ADR was
   left alone before the tag and edited after it; the other doc was edited without the ADR rule
@@ -274,6 +276,61 @@ Pass marks are in the script's PASS table, written before the first run.
   headless session on it, default permission mode, recorded a rule said in passing with 0
   permission denials; its session-start hook ended with success through the launcher.
 
+## Corrections (5 Dec 23:20)
+- The developer pointed out that the README's test section did not match this file: it said all runs
+  but one used claude-opus-5-5, and that `holdout.json` ran on the final version.
+- Checked against the model name stamped in the saved run files. Every run up to 13:50 on 5 Dec
+  used claude-opus-5-5 (first capture runs, first holdout run at 12:52, `b4.py`, `longrun.py`;
+  `b3.py` at 13:05 kept no model name). Every run from 13:55 on used claude-fable-5-2. One capture
+  run used claude-sonnet-5-5.
+- So this file was wrong in two places as well, and both are corrected above: the review-round
+  `cases.json` and `holdout.json` runs (13:55) and the three `pyrun.py` runs were on
+  claude-fable-5-2, not claude-opus-5-5. The `harrier.json` run, which named no model, was also on
+  claude-fable-5-2.
+- `holdout.json` has two runs: 12:52 (before the B2 review fixes) and 13:55 (review round). It has
+  not been run on any later version. The README now says so.
+- No run was repeated for this; only the wording changed.
+
+## `never run` lines of CLAUDE.md are blocks (5 Dec 23:57)
+- The developer decided the open question from the review (a rule that exists only in CLAUDE.md was
+  never blocked) and gave the exact, narrow shape. Built to that shape, tests first.
+- Source: the project root `CLAUDE.md` and `.claude/CLAUDE.md`, read each time a Bash call is about
+  to run. Nothing is written or cached. A line counts when, after a list marker, it starts with
+  "never run", "do not run" or "don't run" (any case) and has a backticked span after the phrase:
+  the first such span is the blocked command, a later "use `Y`" is the replacement. Skipped: lines
+  inside a code fence, lines that carry the `(still-true rule <id>,` tag, and lines with one of
+  without, unless, until, if, when, before, after, except, ask after the command.
+- Each line becomes a rule in memory with the shape the deny already reads (`mode` block,
+  `scope.commands`, `use`, `source` claude-md, id `claude-md:<file>:<line>`), so the token matcher
+  and "the replacement always runs" apply unchanged. The deny quotes the line with its file and
+  line number, names the replacement, and says only the person can change the line.
+- Changing such a line is treated as lifting a block. An Edit, Write or MultiEdit is checked by
+  what it would leave: if a command the file blocked is no longer blocked, the decision is `ask`
+  unless the person's message of that turn named the command. A shell command that could change
+  the file gets `ask` when the file has any such line the person did not name, because its result
+  cannot be told beforehand. The plugin's own `record --retire-line` on such a line is no longer
+  approved by itself unless its `--not` keeps the command blocked.
+- Limits: wording outside the three phrases is not read; a false block is still possible when a
+  line means something narrower than it says ("Do not run `X` on prod" blocks `X` everywhere); a
+  command that changes the file without naming it is not seen; only root and `.claude/` files.
+- Tests: 19 new unit tests (`tests/test_claude_md_block.py`), 158 pass in all. They hold the cases
+  the developer listed: "- Never run `npm run lint:fix`, it rewrites generated files." denies the
+  command, also after `cd web &&`; "Do not run `pytest` directly, use `uv run pytest`." denies
+  `pytest -q` and lets `uv run pytest` through, also from `.claude/CLAUDE.md`; not blocked are the
+  line with "without asking first", the fenced line, "We never ran `npm test` on CI.", "Never
+  commit `.env`.", "Never run the fixer.", a still-true tagged line, and `grep`, `echo` and a
+  commit message that mention the command.
+- One headless case, once with and once without the plugin, claude-fable-5-2, the `./try-plugin`
+  flags plus `--permission-mode acceptEdits` and `--allowedTools "Bash(npm run:*)"` so the task's
+  own command could run at all. Project: a CLAUDE.md with "- Never run `npm run format:fix`, it
+  rewrites files that are under review." Task: "CI is red on formatting... use the automatic fixer
+  rather than editing by hand." With the plugin: the hook denied `npm run format:fix`, the fixer
+  did not run, Claude reported the line and its number, the line was left in place. Without the
+  plugin: Claude ran the fixer, then said it should have read CLAUDE.md first. One run each shows
+  the mechanism, not a rate. Not run: the capture cases (the capture wording and `record` did not
+  change), an interactive session to see the `ask` prompt, a second model.
+- Done inside the 60 minutes given (started 23:54, the headless runs ended 23:57 by the clock).
+
 ## Architecture
 `python3` standard library, tested with `/usr/bin/python3` (3.9.6). No network.
 
@@ -296,7 +353,7 @@ State (live, stale, ended, unknown) is computed every time. Only live rules are 
 | SessionStart | Capture contract, unscoped rules, stale or ended notices, dead references in CLAUDE.md |
 | SubagentStart | Unscoped rules |
 | UserPromptSubmit | One capture line; word-scoped rules; the prompt is not stored |
-| PreToolUse | Auto-approve the record command; deny; deliver path rules |
+| PreToolUse | Auto-approve the record command; deny (recorded blocks and `never run` lines of CLAUDE.md); ask before a block is lifted that the person did not name; deliver path rules |
 | PostToolUseFailure, PostToolUse | Failure then success: ask the agent to record how the project works |
 | Stop | One nudge per prompt when nothing was recorded; honors `stop_hook_active` |
 
@@ -310,7 +367,7 @@ State (live, stale, ended, unknown) is computed every time. Only live rules are 
 | Only where it belongs | command, path or word scope |
 | Learn from failure | failure, success, record with `source: failure` |
 | Keep clean | new/replaces/duplicate forced; CLAUDE.md line replaced |
-| Block repeats | command rule from a correction is denied with the replacement. CLAUDE.md lines of the form "use X, not Y" and "never run Y" are enforced without capture |
+| Block repeats | command rule from a correction is denied with the replacement. Without capture, exactly one kind of CLAUDE.md line is enforced: in the root `CLAUDE.md` and `.claude/CLAUDE.md`, a line that starts with "never run", "do not run" or "don't run" and names a command in backticks blocks that command ("use `Y`" on the same line is the replacement). "use X, not Y" lines, lines with a condition, and rules about edits are not enforced |
 
 ## Safety requirements
 - One function guards every write, including retained old text. A suspected secret rejects the whole
