@@ -112,6 +112,17 @@ class Seen:
             self.path.write_text(json.dumps(sorted(known | {r["id"] for r in fresh})))
         return fresh
 
+    def add(self, item):
+        known = self.ids()
+        if item not in known:
+            self.folder.mkdir(parents=True, exist_ok=True)
+            self.path.write_text(json.dumps(sorted(known | {item})))
+
+    def discard(self, item):
+        known = self.ids()
+        if item in known:
+            self.path.write_text(json.dumps(sorted(known - {item})))
+
     def forget_session(self):
         for path in self.folder.glob(self.prefix + "*.json"):
             path.unlink()

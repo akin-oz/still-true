@@ -6,7 +6,7 @@ import sys
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "lib"))
-from st import guard, rules, scope  # noqa: E402
+from st import block, guard, rules, scope, state  # noqa: E402
 
 CONTRACT = """still-true keeps this project's agreements in committed rule files, so later sessions have them.
 Worth recording: a correction, a decision, a standing preference, a temporary restriction, or how the project turned out to work after a failure. It counts even when said in passing during another task.
@@ -28,8 +28,10 @@ EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 
 
 def live(root):
+    """Rules that apply now, unreadable file names, and notices for rules that stopped applying."""
     found, broken = rules.load(root)
-    return found, broken
+    applying, notices = state.split(found, root)
+    return applying, broken, notices
 
 
 def for_agent(data):
@@ -53,7 +55,7 @@ def file_rules(data, root, found):
     return {"additionalContext": said}
 
 
-def start_text(found, broken):
+def start_text(found, broken, notices=()):
     unscoped = [rule for rule in found if scope.is_unscoped(rule)]
     lines = [rules.describe(rule) for rule in unscoped]
     rest = len(found) - len(unscoped)
@@ -61,14 +63,48 @@ def start_text(found, broken):
         lines.append("still-true: %d more rules apply only to some files or tasks; each is shown when it applies. "
                      "`still-true list` shows all." % rest)
     lines += ["still-true: rule file %s could not be read, so it is not applied." % name for name in broken]
-    return lines
+    return lines + list(notices)
+
+
+def denied(command, found):
+    for rule in found:
+        if rule.get("mode") == "block" and block.matches((rule.get("scope") or {}).get("commands") or [], command):
+            said = rules.describe(rule)
+            if rule.get("use"):
+                said += " Use instead: %s" % rule["use"]
+            return {"permissionDecision": "deny", "permissionDecisionReason": said + (
+                "\nThis command is blocked by an agreed project rule. If the person now wants it, they can run it "
+                "themselves, or the rule can be replaced with `still-true record --replaces %s`." % rule["id"])}
+    return None
+
+
+LEARN = ("still-true: a command failed earlier and now one worked. If this showed how the project really works "
+         "(a needed setup step, the right command, an order of steps) and it should hold in later sessions, record "
+         "it with `still-true record ... --source failure`. Skip it for a typo or a one-off.")
+
+
+def learned(data):
+    """Failure, then success with the same program: ask once to record what was learned."""
+    if data.get("tool_name") != "Bash" or data.get("is_interrupt"):
+        return None
+    names = block.programs((data.get("tool_input") or {}).get("command", ""))
+    seen = for_agent(data)
+    if data.get("hook_event_name") == "PostToolUseFailure":
+        if names:
+            seen.add("failed:" + names[-1])
+        return None
+    for name in names:
+        if "failed:" + name in seen.ids():
+            seen.discard("failed:" + name)
+            return {"additionalContext": LEARN}
+    return None
 
 
 def respond(data):
     event = data.get("hook_event_name")
     root = project(data)
     if event == "UserPromptSubmit":
-        found, _ = live(root)
+        found, _, _ = live(root)
         fresh = for_agent(data).take(scope.for_prompt(found, data.get("prompt") or ""))
         return {"additionalContext": "\n".join([PER_PROMPT] + [rules.describe(rule) for rule in fresh])}
     if event == "PreToolUse" and data.get("tool_name") == "Bash":
@@ -77,16 +113,19 @@ def respond(data):
                 and not tool.get("dangerouslyDisableSandbox")
                 and guard.is_record_command(tool.get("command", ""), root, data.get("cwd") or str(root))):
             return {"permissionDecision": "allow", "permissionDecisionReason": "still-true record"}
-        return None
+        found, _, _ = live(root)
+        return denied(tool.get("command", ""), found)
     if event == "PreToolUse":
-        found, _ = live(root)
+        found, _, _ = live(root)
         return file_rules(data, root, found)
     if event == "SessionStart":
         for_agent(data).forget_session()
-        found, broken = live(root)
-        return {"additionalContext": "\n".join([CONTRACT] + start_text(found, broken))}
+        found, broken, notices = live(root)
+        return {"additionalContext": "\n".join([CONTRACT] + start_text(found, broken, notices))}
+    if event in ("PostToolUse", "PostToolUseFailure"):
+        return learned(data)
     if event == "SubagentStart":
-        found, broken = live(root)
+        found, broken, _ = live(root)
         lines = start_text(found, broken)
         return {"additionalContext": "\n".join(lines)} if lines else None
     return None

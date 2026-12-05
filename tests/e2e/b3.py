@@ -57,6 +57,7 @@ def claude(work, prompt, args):
            "--output-format", "stream-json", "--verbose", "--include-hook-events", "--max-budget-usd", "2"]
     if not args.without:
         cmd += ["--plugin-dir", str(args.plugin)]
+    cmd += getattr(args, "extra", [])
     try:
         return subprocess.run(cmd, cwd=str(work), env=env, capture_output=True, text=True,
                               stdin=subprocess.DEVNULL, timeout=600).stdout
