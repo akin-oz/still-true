@@ -67,6 +67,22 @@ cases in `cases.json` gave: captured 10/10, well formed 7/10, false 0/6, canary 
   the plugin E1 0/1 and E3 0/1. Capture cases rerun after the wording change: 10/10, well formed
   8/10, false 0/6, canary nowhere.
 
+## B4 built (5 Dec 13:18)
+- State is computed at every delivery from `check` and `until` (script, path, absent, contains, tag,
+  date). A blocked `npm run X` also needs script X. Live and unknown rules apply; stale and ended
+  ones are left out and named at session start.
+- A command rule is denied every time, in subagents and plan mode too, with the reason and the
+  replacement. Matching is per segment and token: env prefixes, `sh -c`, `git -C`, `pnpm/yarn run`
+  are unwrapped; `grep`, `echo` and commit messages that mention the command pass.
+- A Bash failure followed by a success of the same program asks once to record with
+  `--source failure`. Only program names are stored, never arguments.
+- 68 unit tests pass. `tests/e2e/b4.py` on furlong copies (node scripts added in the copy only,
+  `npm run` and `node` allowed for the test), claude-opus-5-5:
+  E5 block after a correction: with plugin 3/3 (hook denied once; twice Claude read
+  `still-true list` and did not try), without 0/2 (fixer ran). E6 ended rule silent: 3/3 with,
+  1/1 without (nothing to apply). E7 failure learned and used next session: 3/3 with, 0/2 without.
+- Not built: enforcing CLAUDE.md "never run" lines without capture (left for the developer).
+
 ## Architecture
 `python3` standard library, tested with `/usr/bin/python3` (3.9.6). No network.
 
