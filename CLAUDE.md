@@ -2,6 +2,16 @@
 
 A hackathon entry: a Claude Code plugin, built in `solution/`. `./try-plugin <folder>` tries it on another project; `./check` checks the repo before hand-in.
 
+## Building the plugin
+- `docs/DESIGN.md` is the current design and roadmap. Where `docs/PLAN.md` differs, DESIGN wins.
+- Tests: `/usr/bin/python3 -B -m unittest discover -s tests`. Run them before saying code works.
+- `solution/` is Python standard library only, must run on 3.9, and makes no network call.
+- Write the test first for the secret guard, auto-approval and blocking.
+- After changing the capture wording or `record`, rerun all of `tests/capture/cases.json`.
+  Never tune against `tests/capture/holdout.json`. Report raw counts.
+- Describe only behaviour that exists. Say what was not run.
+- Never rewrite git history: no rebase, amend, squash or force-push.
+
 <work-log>
 <!-- DO NOT EDIT -->
 Keep a work log in `.worklog/` as you go. It is part of the hand-in.
