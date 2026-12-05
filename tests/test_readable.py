@@ -40,5 +40,16 @@ class Readable(Project):
         self.assertEqual((self.root / "CLAUDE.md").read_text(), "Run npm test.\n")
 
 
+class FailureNeverBlocks(Project):
+    def test_not_from_a_failure_becomes_a_show_once_rule(self):
+        done = self.record("--new", "--source", "failure", "--not", "node --test tests/", "--use", "node --test",
+                           rule="Run node --test without the folder")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        rule = self.rules()[0]
+        self.assertEqual(rule["mode"], "tell")
+        self.assertEqual(rule["scope"]["commands"], [])
+        self.assertEqual(rule["scope"]["runs"], [["node", "--test", "tests/"]])
+
+
 if __name__ == "__main__":
     unittest.main()

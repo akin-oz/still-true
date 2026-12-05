@@ -141,6 +141,9 @@ def record(root, args):
         raise Refused("A rule with this text already exists.")
     banned = [command.split() for command in args.banned or [] if command.split()]
     runs = [command.split() for command in args.runs or [] if command.split()]
+    if args.source == "failure":
+        # Only a person's correction blocks. What Claude learned from its own failure is shown before the command.
+        runs, banned = runs + [c for c in banned if c not in runs], []
     candidate = {"text": args.rule, "scope": {"commands": banned, "paths": _split(args.paths), "runs": runs}}
     near = [rule for rule in scope.related(candidate, existing) if rule is not old]
     if args.new and near and not args.separate:
