@@ -30,6 +30,16 @@ tested yet.
 - For the product: accept unquoted rule IDs; tell the agent to run `record` as its own command (it
   twice chained another command, which is correctly not approved).
 
+## B2 built (5 Dec 12:20)
+`record`, the secret guard, auto-approval, the capture contract and per-prompt line; 23 unit tests
+pass on `/usr/bin/python3` 3.9.6 (`/usr/bin/python3 -m unittest discover -s tests`).
+- Full 16 cases on the real plugin, before the last fixes: captured 9/10, false 0/6, canary nowhere.
+  The miss (P7, replacing a CLAUDE.md line) passed 3/3 after the fixes. The full set was not rerun.
+- Real runs showed Claude writes safe values unquoted and may prefix `cd <project> &&`; both are
+  now approved, and nothing else.
+- For B4: no `merged` check yet, so "until the branch is merged" is kept only as text.
+- For B3: restrictions that allow "when I ask" are recorded without `--not` (told, not blocked).
+
 ## Architecture
 `python3` standard library, tested with `/usr/bin/python3` (3.9.6). No network.
 
