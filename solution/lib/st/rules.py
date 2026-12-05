@@ -90,6 +90,26 @@ def _split(value):
     return [part.strip() for part in (value or "").split(",") if part.strip()]
 
 
+def retire(root, rule_id, why):
+    """Move one rule to .still-true/retired/ with who retired it, when and why. Raises Refused first."""
+    if not why or len(why) > LIMIT or any(ord(c) < 32 for c in why):
+        raise Refused("--why is one line of at most %d characters." % LIMIT)
+    found, _ = load(root)
+    rule = next((r for r in found if r["id"] == rule_id), None)
+    if rule is None:
+        raise Refused("No rule has that ID. `still-true list` shows them.")
+    who = git(root, "config", "user.name") or "user"
+    if guard.find_secret([why], root) or guard.shape_of_secret(who):
+        raise Refused("Not retired: the reason looks like it holds a secret. Nothing was changed.")
+    rule["retired"] = {"why": why, "who": who, "when": time.strftime("%Y-%m-%d")}
+    folder = root / ".still-true" / "retired"
+    _inside(root, folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    _write(folder / (rule["id"] + ".json"), json.dumps(rule, indent=2, ensure_ascii=False) + "\n")
+    (root / FOLDER / (pathlib.Path(rule["id"]).name + ".json")).unlink()
+    return ["Retired rule %s; it is kept in .still-true/retired/ with the reason." % rule["id"]]
+
+
 def applies(scope):
     """Where a rule applies, in plain words, for the person and for a careful reader."""
     parts = []

@@ -14,7 +14,7 @@ Not recorded: one-off instructions, questions, ideas still undecided, anything t
 Recording is part of the current task and needs no confirmation. Run it as its own command, never chained to another:
 still-true record --rule '...' --why '...' --quote '...' (--new [--separate] | --replaces ID | --duplicate ID) [--not '<command that must not run>' --use '<command to run instead>'] [--runs '<command the rule is about>'] [--paths 'glob,glob'] [--check KIND:VALUE] [--until KIND:VALUE] [--source failure|claude-md] [--retire-line '<exact CLAUDE.md line this makes outdated>']
 KIND:VALUE is script:NAME, path:FILE, absent:FILE, contains:FILE::TEXT, tag:NAME or date:YYYY-MM-DD.
---not is only for a command that must never run. A command that is fine when the person asks for it is a rule without --not. --replaces and --duplicate take the ID of a still-true rule; `still-true list` shows all rules and IDs. If record names related rules, decide which applies. To replace a CLAUDE.md line, use --new with --retire-line. Values are single-quoted and contain no apostrophe. --why is the person's reason, or 'not given'.
+--not is only for a command that must never run. A command that is fine when the person asks for it is a rule without --not. --replaces and --duplicate take the ID of a still-true rule; `still-true list` shows all rules and IDs. If record names related rules, decide which applies. To replace a CLAUDE.md line, use --new with --retire-line. When the person drops a rule: `still-true retire ID --why '...'`. Values are single-quoted and contain no apostrophe. --why is the person's reason, or 'not given'.
 After a failure: --source failure, --why says what failed and the error it gave, --quote is the error line, and --runs names the command it is about."""
 
 PER_PROMPT = ("still-true: if this message holds something that should still apply in a later session, "
@@ -25,6 +25,10 @@ def project(data):
     return rules.project_root(os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or ".")
 
 
+TAMPER = {"permissionDecision": "deny", "permissionDecisionReason": (
+    "still-true: rule files change only through `still-true record` (with --replaces ID to change a rule) or "
+    "`still-true retire ID --why '...'` when the person drops a rule. The person can also edit them by hand.")}
+START_BUDGET = 4000
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 
 
@@ -42,8 +46,10 @@ def for_agent(data):
 def file_rules(data, root, found):
     tool = data.get("tool_input") or {}
     path = scope.relative(root, tool.get("file_path") or tool.get("notebook_path"))
-    if path is None or path.startswith(".still-true/"):
+    if path is None:
         return None
+    if path.startswith(".still-true/"):
+        return TAMPER if data.get("tool_name") in EDIT_TOOLS else None
     fresh = for_agent(data).take(scope.for_path(found, path))
     if not fresh:
         return None
@@ -56,15 +62,58 @@ def file_rules(data, root, found):
     return {"additionalContext": said}
 
 
+def shell_file_rules(data, root, command, found):
+    """A rule for files also reaches a shell command that names one of them: a command that could
+    change the file is stopped once with the rule, a command that only reads gets it as context."""
+    scoped = [rule for rule in found if (rule.get("scope") or {}).get("paths")]
+    if not scoped:
+        return None
+    start, hit, changing = data.get("cwd") or str(root), [], set()
+    for named, could_change in block.files_named(command):
+        full = os.path.normpath(os.path.join(start, named))
+        path = scope.relative(root, full)
+        if path is None or path.startswith(".still-true"):
+            continue
+        rules_here = scope.for_path(scoped, path)
+        if not rules_here and os.path.isdir(full):
+            rules_here = scope.for_path(scoped, path + "/_")
+        for rule in rules_here:
+            if rule not in hit:
+                hit.append(rule)
+            if could_change:
+                changing.add(rule["id"])
+    fresh = for_agent(data).take(hit)
+    if not fresh:
+        return None
+    said = "\n".join(rules.describe(rule) for rule in fresh)
+    if any(rule["id"] in changing for rule in fresh):
+        return {"permissionDecision": "deny", "permissionDecisionReason": said + (
+            "\nThis command was stopped once so the rule above is seen first. "
+            "If the command follows it, run it again.")}
+    return {"additionalContext": said}
+
+
 def start_text(found, broken, notices=()):
     unscoped = [rule for rule in found if scope.is_unscoped(rule)]
-    lines = [rules.describe(rule) for rule in unscoped]
+    lines, used = [], 0
+    for rule in unscoped:
+        said = rules.describe(rule)
+        if used + len(said) > START_BUDGET:
+            lines.append("still-true: %d more rules for everywhere did not fit here; `still-true list` shows them."
+                         % (len(unscoped) - len(lines)))
+            break
+        lines.append(said)
+        used += len(said) + 1
     rest = len(found) - len(unscoped)
     if rest:
         lines.append("still-true: %d more rules apply only to some files or tasks; each is shown when it applies. "
                      "`still-true list` shows all." % rest)
     lines += ["still-true: rule file %s could not be read, so it is not applied." % name for name in broken]
-    return lines + list(notices)
+    notices = list(notices)
+    if len(notices) > 10:
+        notices = notices[:10] + ["still-true: %d more rules stopped applying; `still-true list` shows all rules."
+                                  % (len(notices) - 10)]
+    return lines + notices
 
 
 def denied(command, found):
@@ -124,8 +173,12 @@ def respond(data):
                 and not tool.get("dangerouslyDisableSandbox")
                 and guard.is_record_command(tool.get("command", ""), root, data.get("cwd") or str(root))):
             return {"permissionDecision": "allow", "permissionDecisionReason": "still-true record"}
+        if block.touches_rules(tool.get("command", "")):
+            return TAMPER
         found, _, _ = live(root)
-        return denied(tool.get("command", ""), found) or before_running(data, tool.get("command", ""), found)
+        command = tool.get("command", "")
+        return (denied(command, found) or before_running(data, command, found)
+                or shell_file_rules(data, root, command, found))
     if event == "PreToolUse":
         found, _, _ = live(root)
         return file_rules(data, root, found)

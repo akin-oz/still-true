@@ -39,7 +39,8 @@ class Base(unittest.TestCase):
             (folder / (r["id"] + ".json")).write_text(json.dumps(r))
 
     def send(self, event, agent=None, **fields):
-        payload = dict(hook_event_name=event, session_id="s1", cwd=str(self.root), **fields)
+        payload = dict(hook_event_name=event, session_id="s1", cwd=str(self.root))
+        payload.update(fields)
         if agent:
             payload["agent_id"] = agent
         done = subprocess.run([sys.executable, str(PLUGIN / "hooks" / "hook.py")], input=json.dumps(payload),
@@ -130,6 +131,31 @@ class Matching(unittest.TestCase):
                         "npm run test:unit", "cat package.json", "npm run 'unclosed"):
             with self.subTest(command):
                 self.assertFalse(block.matches(self.BANNED, command), command)
+
+    def test_python_and_other_runners_are_unwrapped(self):
+        banned = [["pytest"]]
+        for command in ("pytest", "uv run pytest -q", "uv run --frozen pytest tests/", "poetry run pytest",
+                        "python -m pytest", "python3 -m pytest -x", "uv run python -m pytest", "pipenv run pytest",
+                        "pdm run pytest", "hatch run pytest", ".venv/bin/pytest", "cd services/api && uv run pytest"):
+            with self.subTest(command):
+                self.assertTrue(block.matches(banned, command), command)
+        for command in ("uv run ruff check", "python -m pip list", "uv run python scripts/pytest_report.py",
+                        "grep pytest pyproject.toml", "uv pip install pytest"):
+            with self.subTest(command):
+                self.assertFalse(block.matches(banned, command), command)
+
+    def test_banned_written_with_its_runner_matches_the_bare_form_too(self):
+        banned = [["uv", "run", "ruff", "format", "."]]
+        self.assertTrue(block.matches(banned, "ruff format ."))
+        self.assertTrue(block.matches(banned, "uv run ruff format ."))
+        self.assertFalse(block.matches(banned, "uv run ruff check ."))
+
+    def test_just_make_and_npx(self):
+        self.assertTrue(block.matches([["just", "fmt-fix"]], "just fmt-fix"))
+        self.assertFalse(block.matches([["just", "fmt-fix"]], "just fmt-check"))
+        self.assertTrue(block.matches([["make", "deploy"]], "make -j4 deploy"))
+        self.assertTrue(block.matches([["prettier", "--write", "."]], "npx prettier --write ."))
+        self.assertTrue(block.matches([["prettier", "--write", "."]], "pnpm exec prettier --write ."))
 
     def test_git_dash_c_and_flags_in_between(self):
         banned = [["git", "push", "--force"]]
@@ -230,6 +256,62 @@ class Failure(Base):
         stored = "".join(p.read_text() for p in self.data.rglob("*") if p.is_file())
         self.assertNotIn("marker-text", stored)
         self.assertNotIn("test:e2e", stored)
+
+
+class ShellNamesAFile(Base):
+    """A rule for files must also reach a shell command that changes one of them."""
+
+    def setUp(self):
+        super().setUp()
+        (self.root / "docs" / "adr").mkdir(parents=True)
+        (self.root / "docs" / "adr" / "a.md").write_text("# A\n")
+        (self.root / "docs" / "other.md").write_text("# O\n")
+        self.seed(rule("adr", "Do not edit the ADRs", scope={"paths": ["docs/adr/**"]}))
+
+    def test_a_shell_write_is_stopped_once_with_the_rule_then_goes_through(self):
+        command = "printf '\\nReviewed\\n' >> docs/adr/a.md"
+        first = self.bash(command)
+        self.assertEqual(first.get("permissionDecision"), "deny")
+        self.assertIn("Do not edit the ADRs", first["permissionDecisionReason"])
+        self.assertIn("run it again", first["permissionDecisionReason"])
+        self.assertNotEqual(self.bash(command).get("permissionDecision"), "deny")
+
+    def test_forms_of_writing(self):
+        absolute = str(self.root / "docs" / "adr" / "a.md")
+        for i, command in enumerate((
+                "sed -i '' 's/a/b/' docs/adr/a.md", "cd docs/adr && echo x > a.md", "echo x >docs/adr/a.md",
+                "python3 scripts/fix.py docs/adr/a.md", "rm docs/adr/a.md", "cat x | tee -a docs/adr/a.md",
+                "echo x >> " + absolute, "git checkout HEAD -- docs/adr/a.md", "mv docs/other.md docs/adr/b.md",
+                "rm -rf docs/adr", "uv run python tools/fmt.py --out=docs/adr/a.md",
+                "perl -pi -e 's/a/b/' docs/adr/*.md")):
+            with self.subTest(command):
+                out = self.bash(command, session_id="w%d" % i)
+                self.assertEqual(out.get("permissionDecision"), "deny", command)
+
+    def test_reading_gets_the_rule_without_a_stop(self):
+        for i, command in enumerate(("cat docs/adr/a.md", "git diff docs/adr/a.md", "grep -n A docs/adr/a.md",
+                                     "tail -c 300 docs/adr/a.md | od -c", "sed -n 1,5p docs/adr/a.md",
+                                     "git add docs/adr/a.md", "wc -l docs/adr/a.md 2>&1 | tail -1")):
+            with self.subTest(command):
+                out = self.bash(command, session_id="r%d" % i)
+                self.assertNotEqual(out.get("permissionDecision"), "deny", command)
+                self.assertIn("Do not edit the ADRs", out.get("additionalContext", ""), command)
+
+    def test_other_files_and_plain_commands_are_untouched(self):
+        for command in ("printf x >> docs/other.md", "just docs-fmt-check", "echo 'see docs/adr/a.md' > notes.txt",
+                        "git commit -m 'docs/adr/a.md reviewed'", "ls docs", "cat ../outside/docs/adr/a.md",
+                        "npm run lint"):
+            with self.subTest(command):
+                self.assertEqual(self.bash(command), {}, command)
+
+    def test_a_rule_that_has_ended_does_not_stop_anything(self):
+        self.seed(rule("adr", "Do not edit the ADRs", scope={"paths": ["docs/adr/**"]},
+                       until=[{"date": "2020-01-01"}]))
+        self.assertEqual(self.bash("echo x >> docs/adr/a.md"), {})
+
+    def test_after_the_file_was_read_the_shell_write_is_not_stopped(self):
+        self.send("PreToolUse", tool_name="Read", tool_input={"file_path": str(self.root / "docs/adr/a.md")})
+        self.assertEqual(self.bash("echo x >> docs/adr/a.md"), {})
 
 
 if __name__ == "__main__":

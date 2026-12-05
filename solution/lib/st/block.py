@@ -1,4 +1,5 @@
 """Does a shell command run a banned command? Token by token, segment by segment, never substrings."""
+import posixpath
 import re
 import shlex
 
@@ -37,11 +38,50 @@ def _segments(command):
     return [shlex.split(part) for part in parts if part.strip()]
 
 
+RUN_WORD = {"uv": ("run",), "poetry": ("run",), "pipenv": ("run",), "pdm": ("run",), "hatch": ("run",),
+            "rye": ("run",), "pnpm": ("exec", "dlx"), "yarn": ("exec", "dlx"), "npm": ("exec",)}
+DIRECT = {"npx", "bunx", "pipx", "uvx"}
+# Options of those runners that take a value, so the value is not read as the program.
+VALUED = {"--with", "--python", "-p", "--project", "--directory", "--extra", "--group", "--env-file", "--package",
+          "--filter", "-C", "--cwd"}
+PYTHON = re.compile(r"(?:python|pypy)[0-9.]*\Z|py\Z")
+
+
+def _skip_options(tokens):
+    while tokens and tokens[0].startswith("-"):
+        tokens = tokens[2:] if tokens[0] in VALUED else tokens[1:]
+        if tokens and tokens[0] == "--":
+            return tokens[1:]
+    return tokens
+
+
+def _strip_runner(tokens):
+    """`uv run X`, `poetry run X`, `npx X`, `python -m X` all run X. Returns the inner command, or None."""
+    name = tokens[0].rsplit("/", 1)[-1]
+    if name in RUN_WORD:
+        rest = _skip_options(tokens[1:])
+        if rest and rest[0] in RUN_WORD[name]:
+            return _skip_options(rest[1:]) or None
+        return None
+    if name in DIRECT:
+        return _skip_options(tokens[1:]) or None
+    if PYTHON.match(name):
+        rest = tokens[1:]
+        while rest and rest[0].startswith("-") and rest[0] not in ("-m", "-c"):
+            rest = rest[1:]
+        if len(rest) >= 2 and rest[0] == "-m":
+            return rest[1:]
+    return None
+
+
 def _unwrap(tokens, depth=0):
-    """Yield the token lists that really run, after env, wrappers and `sh -c`."""
+    """Yield the token lists that really run, after env, wrappers, runners and `sh -c`."""
     while tokens:
         head = tokens[0]
-        if ASSIGNMENT.match(head):
+        inner = _strip_runner(tokens)
+        if inner:
+            tokens = inner
+        elif ASSIGNMENT.match(head):
             tokens = tokens[1:]
         elif head == "env":
             tokens = tokens[1:]
@@ -78,7 +118,7 @@ def _normal(tokens):
 
 def _runs(banned, tokens):
     """The program and subcommand must match in order; later banned flags may sit anywhere after them."""
-    banned = _normal(list(banned))
+    banned = next(_unwrap(list(banned)), None) or _normal(list(banned))
     head = [t for t in banned if not t.startswith("-")]
     flags = [t for t in banned if t.startswith("-")]
     words = [t for t in tokens if not t.startswith("-")]
@@ -99,6 +139,86 @@ def programs(command):
     except ValueError:
         return []
     return [run[0] for run in runs if run[0] not in LOOKUPS and SAFE_NAME.fullmatch(run[0])]
+
+
+READ_ONLY = {"cat", "ls", "head", "tail", "grep", "rg", "jq", "wc", "stat", "file", "less", "tree", "diff",
+             "still-true"}
+GIT_READ = {"log", "show", "diff", "status", "blame", "add", "ls-files"}
+
+
+def _reads_only(run):
+    if run[0] == "git":
+        return len(run) > 1 and run[1] in GIT_READ
+    return run[0] in READ_ONLY and not any(">" in token for token in run)
+
+
+def touches_rules(command):
+    """True when a shell command could change files under .still-true/. Reading them is fine."""
+    if ".still-true" not in command:
+        return False
+    try:
+        runs = [run for segment in _segments(command) for run in _unwrap(segment)]
+    except ValueError:
+        return True
+    inside = False
+    for run in runs:
+        mentions = any(".still-true" in token for token in run)
+        if run[0] == "cd" and mentions:
+            inside = True
+            continue
+        if (mentions or inside) and not _reads_only(run):
+            return True
+    return False
+
+
+READERS = READ_ONLY | LOOKUPS | {"od", "sort", "uniq", "cut", "awk", "nl", "xxd", "hexdump", "md5", "shasum",
+                                  "sha256sum", "du", "realpath", "basename", "dirname", "readlink", "more",
+                                  "strings", "pwd", "bat"}
+GIT_CHANGES = {"checkout", "restore", "rm", "mv", "apply", "reset", "clean", "stash", "merge", "revert",
+               "cherry-pick", "am"}
+REDIRECT = re.compile(r"\d*>>?\|?")
+
+
+def _changes_files(run):
+    program = run[0].rsplit("/", 1)[-1]
+    if program == "git":
+        return len(run) > 1 and run[1] in GIT_CHANGES
+    if program == "sed":
+        return any(token.startswith("-i") or token == "--in-place" for token in run[1:])
+    if program == "find":
+        return any(token in ("-delete", "-exec", "-execdir") for token in run[1:])
+    return program not in READERS
+
+
+def files_named(command):
+    """Each word of a shell command that could be a file, as (path, could the command change it).
+    Paths are as written, joined to any `cd` earlier in the same command. An unreadable command names nothing."""
+    try:
+        runs = [run for segment in _segments(command) for run in _unwrap(segment)]
+    except ValueError:
+        return []
+    named, folder = [], ""
+    for run in runs:
+        if not run or run[0] == "still-true":
+            continue
+        if run[0] == "cd":
+            folder = posixpath.join(folder, run[1]) if len(run) > 1 else folder
+            continue
+        changes, target = _changes_files(run), False
+        for token in run[1:]:
+            redirect = REDIRECT.match(token)
+            if redirect:
+                token, target = token[redirect.end():], True
+                if not token:
+                    continue
+            elif token.startswith("-"):
+                if "=" not in token:
+                    continue
+                token = token.split("=", 1)[1]
+            if token and not token.startswith("<") and not re.search(r"\s", token):
+                named.append((posixpath.join(folder, token), changes or target))
+            target = False
+    return named
 
 
 def matches(banned_list, command):

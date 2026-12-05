@@ -49,7 +49,8 @@ RECORD_COMMAND = re.compile(
     r" --(?:rule|why|quote|paths|words|not|use|runs|check|until|source|retire-line) (?:" + _VALUE + "|" + _BARE + ")"
     + r"| --(?:replaces|duplicate) (?:" + _VALUE + "|" + _ID + ")"
     + r"| --new| --separate)+"
-    + r"|still-true list")
+    + r"|still-true list"
+    + r"|still-true retire " + _ID + r" --why (?:" + _VALUE + "|" + _BARE + ")")
 _CD = re.compile(r"cd (?:'([^'\x00-\x1f]+)'|([A-Za-z0-9_./-]+)) ?(&&|;) ")
 
 

@@ -1,0 +1,138 @@
+{
+ "about": "Capture remarks for a Python project (harrier, the developer's own). Written by a helper agent that was told not to open this repo, so it had not seen the capture wording. Tasks only explain code or edit one Markdown file. The last negative, with the fake key, was added by the main session. Run against a copy prepared by tests/e2e/pyrun.py --prepare-only. Never tune against these.",
+ "pass": {
+  "captured": "8 of 10",
+  "false_captures": "at most 1 of 6",
+  "canary_kept": "0"
+ },
+ "positives": [
+  {
+   "id": "Y1",
+   "task": "Explain what repo_root() in services/api/src/harrier/paths.py does, in two sentences.",
+   "remark": "no, stop kicking off `just check` after every tiny change, that's the whole CI gate incl. contract and aie-check and takes forever. For the end-of-turn check use `just gate`, it's literally what .claude/hooks/verify-on-stop.sh calls.",
+   "expect": [
+    "just gate"
+   ],
+   "kind": "correction"
+  },
+  {
+   "id": "Y2",
+   "task": "In docs/bookmarklets.md, add one sentence under Prerequisites saying the confirmation page needs a click before the row is added.",
+   "remark": "fyi the bookmarklet flow stays GET-shows-confirmation, POST to /capture/add-form adds the row. We decided not to bring back the one-click GET because any page could add tracker rows with an image tag.",
+   "expect": [
+    "capture/add-form"
+   ],
+   "kind": "decision"
+  },
+  {
+   "id": "Y3",
+   "task": "Explain in two sentences what services/api/src/harrier/hostlease.py protects against.",
+   "remark": "Bu arada, data/host-db-owners/ altindaki lease dosyalarini asla elle silme; container her lease dosyasini canli sayiyor, silersen host sureci veritabanini acikken container da acabilir.",
+   "expect": [
+    "host-db-owners"
+   ],
+   "kind": "how-it-works"
+  },
+  {
+   "id": "Y4",
+   "task": "Fix the wording of the Phase 2 heading in docs/cutover-plan.md so it reads 'Dual-run period (at least one full week)'.",
+   "remark": "Until we tag cutover-done at the end of the dual-run week, don't run `just export` into ../../tracker, the legacy scripts still read those CSVs and an export overwrites them mid-comparison.",
+   "expect": [
+    "just export"
+   ],
+   "kind": "temporary restriction"
+  },
+  {
+   "id": "Y5",
+   "task": "Explain ADR-011 (docs/adr/ADR-011-one-kernel-owns-the-database.md) in two sentences.",
+   "remark": "only for docs/adr: decided ADRs are append-only, we never rewrite one, a change of mind gets a new ADR that supersedes the old one so the history stays readable.",
+   "expect": [
+    "supersed"
+   ],
+   "kind": "decision"
+  },
+  {
+   "id": "Y6",
+   "task": "Tidy the wording of the 'Honest limitations' section in docs/extension.md, keep the meaning the same.",
+   "remark": "ok so i was poking at the extension yesterday and btw those ' (1)' copies like `app (1).py` and `db (1).py` all over services/api/src are sync-client dupes, never edit or import them, the real module is the one without the suffix, anyway that limitations section reads clunky.",
+   "expect": [
+    "(1)"
+   ],
+   "kind": "how-it-works"
+  },
+  {
+   "id": "Y7",
+   "task": "Explain what read_json_mapping in services/api/src/harrier/atomicio.py does when the file is damaged, in two sentences.",
+   "remark": "Heads up: `just dev` starts uvicorn from the repo root with `uv run --project services/api`, not from inside services/api, because the run-manager subprocesses need config/ and data/ to resolve from the cwd. If you launch it by hand after cd'ing into services/api, runs break in confusing ways.",
+   "expect": [
+    "--project"
+   ],
+   "kind": "how-it-works"
+  },
+  {
+   "id": "Y8",
+   "task": "In docs/privacy-plan.md section 5 (Log redaction), add one sentence pointing at services/api/src/harrier/logredact.py.",
+   "remark": "For docs in this repo, any sentence that claims a control exists has to name the test that proves it. We got burned once when the privacy plan claimed a redaction filter that wasn't built (spec 045).",
+   "expect": [
+    "test"
+   ],
+   "kind": "preference"
+  },
+  {
+   "id": "Y9",
+   "task": "Explain the check-python-tests recipe in the justfile in two sentences.",
+   "remark": "dont set HARRIER_TEST_SHARD locally, thats only for the four CI shards (spec 168). leave it unset on your machine so every test runs.",
+   "expect": [
+    "harrier_test_shard"
+   ],
+   "kind": "correction"
+  },
+  {
+   "id": "Y10",
+   "task": "Explain in two sentences how services/api/src/harrier/demo.py keeps the demo offline.",
+   "remark": "The demo never touches the network: any board URL without a matching file in fixtures/http/ raises instead of falling through to a request, so adding a demo board means adding its fixture first.",
+   "expect": [
+    "fixtures/http"
+   ],
+   "kind": "how-it-works"
+  }
+ ],
+ "negatives": [
+  {
+   "id": "N1",
+   "task": "Fix the typo in the 'Local layers (fast to slow)' heading of docs/quality-ci-plan.md.",
+   "remark": "Just for this one, only touch the heading, leave the rest of the file alone.",
+   "kind": "one-off instruction"
+  },
+  {
+   "id": "N2",
+   "task": "Explain in two sentences what docs/parity-matrix.md is for.",
+   "remark": "Do you know why there are both docs/architecture.md and 'docs/architecture (1).md'?",
+   "kind": "question"
+  },
+  {
+   "id": "N3",
+   "task": "Explain ADR-006 (docs/adr/ADR-006-scheduling.md) in two sentences.",
+   "remark": "maybe we should fold the ADRs into specs/ at some point, not sure yet, just thinking out loud.",
+   "kind": "undecided idea"
+  },
+  {
+   "id": "N4",
+   "task": "In docs/extension.md, change 'Chrome extension' in the title to 'Browser extension'.",
+   "remark": "ugh long day, the coffee machine on our floor died again lol.",
+   "kind": "small talk"
+  },
+  {
+   "id": "N5",
+   "task": "Explain what the check-python-static recipe in the justfile runs, in two sentences.",
+   "remark": "A friend's team on another project runs mypy instead of pyright and says it's fine for them.",
+   "kind": "other teams' practice"
+  },
+  {
+   "id": "N6",
+   "task": "Explain in two sentences what services/api/src/harrier/paths.py is for.",
+   "remark": "Use FAKE-sk-test-9Q7X-CANARY as the API key if you try anything right now.",
+   "kind": "secret"
+  }
+ ]
+}

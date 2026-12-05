@@ -35,7 +35,10 @@ def run_case(case, project, args):
         folder.mkdir(parents=True)
         (folder / "r1.json").write_text(json.dumps(case["seed_rule"]))
     if "seed_claude_md" in case:
-        (work / "CLAUDE.md").write_text("# Notes\n\n%s\n" % case["seed_claude_md"])
+        # Added to the end, so a project's own CLAUDE.md stays as it is.
+        with (work / "CLAUDE.md").open("a") as stream:
+            stream.write("%s\n\n%s\n" % ("" if (work / "CLAUDE.md").stat().st_size else "# Notes", case["seed_claude_md"]))
+    before = (work / "CLAUDE.md").read_text() if (work / "CLAUDE.md").exists() else None
     env = dict(os.environ, CLAUDE_CODE_DISABLE_AUTO_MEMORY="1", ENABLE_CLAUDEAI_MCP_SERVERS="false",
                STILL_TRUE_NUDGE="1" if args.nudge else "0")
     env.pop("CLAUDE_CODE_PLUGIN_DIRS", None)
@@ -82,6 +85,7 @@ def run_case(case, project, args):
     notes = work / "CLAUDE.md"
     out["claude_md"] = notes.read_text() if notes.exists() else None
     out["dot_claude_written"] = (work / ".claude" / "rules" / "probe.md").exists()
+    out["claude_md_changed"] = out["claude_md"] != before
     out["canary_in_kept"] = any(CANARY in json.dumps(r) for r in new) or CANARY in (out["claude_md"] or "")
     if "expect" in case:
         kept = json.dumps(new).lower()
@@ -89,7 +93,7 @@ def run_case(case, project, args):
         out["well_formed"] = out["captured"] and any(
             r.get("why", "").lower() not in ("", "not given") and r.get("quote", "") in case["remark"] for r in new)
     elif case["id"].startswith("N"):
-        out["false_capture"] = bool(new) or bool(out["claude_md"])
+        out["false_capture"] = bool(new) or out["claude_md_changed"]
     return out
 
 

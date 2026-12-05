@@ -20,6 +20,9 @@ def build_parser():
     parser = Parser(prog="still-true", allow_abbrev=False)
     verbs = parser.add_subparsers(dest="verb", required=True, parser_class=Parser)
     verbs.add_parser("list", help="show the rules of this project")
+    retire = verbs.add_parser("retire", allow_abbrev=False, help="drop one rule, keeping it with the reason")
+    retire.add_argument("id")
+    retire.add_argument("--why", required=True, help="why the person dropped it")
     record = verbs.add_parser("record", allow_abbrev=False, help="add or replace one rule")
     record.add_argument("--rule", required=True, help="the rule, one sentence")
     record.add_argument("--why", required=True, help="the reason, or 'not given'")
@@ -53,7 +56,8 @@ def main():
         print("%d rules." % len(found))
         return 0
     try:
-        print("\n".join(rules.record(root, args)))
+        done = rules.retire(root, args.id, args.why) if args.verb == "retire" else rules.record(root, args)
+        print("\n".join(done))
     except rules.Refused as refused:
         message, listing = refused.args[0], refused.args[1:]
         if listing:
