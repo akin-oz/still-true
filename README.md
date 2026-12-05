@@ -13,6 +13,13 @@ Entry for the Proxify hackathon "Never say it twice".
 /plugin install still-true --marketplace akin-oz/still-true
 ```
 
+The same from a shell:
+
+```
+claude plugin marketplace add akin-oz/still-true
+claude plugin install still-true@still-true
+```
+
 Or try it from a clone without installing: `claude --plugin-dir ./solution`.
 
 Needs `python3` 3.9 or later and `git` on the PATH. Standard library only, no packages.
@@ -23,10 +30,10 @@ Needs `python3` 3.9 or later and `git` on the PATH. Standard library only, no pa
 |---|---|
 | Remember what was agreed, and why | At session start Claude gets a short contract. When you correct it, agree something or state a standing preference, even in passing, Claude records it with `still-true record`. The rule file holds the rule, your reason, your words, who and when. |
 | Apply a rule only where it belongs | A rule can be tied to files (`--paths`), task words (`--words`), or a command (`--runs`). Rules for everywhere come at session start. A file rule arrives with the first read of a matching file. If Claude edits such a file without reading it first, that edit is stopped once so the rule is seen; repeating it goes through. A shell command that names such a file is treated the same way: one that could change it (`>>`, `sed -i`, `rm`, a script) is stopped once, one that only reads it (`cat`, `grep`, `git diff`) gets the rule as context. A command rule is shown once, just before the command first runs. Each rule is given once per agent, again after compaction, and separately to subagents. |
-| Know when a rule stops applying | A rule can depend on the project (`--check`: a script, a file, a file's content) and can end (`--until`: a tag, a date, a file). This is worked out from the project every time, so nothing goes stale in a cache. A rule that no longer matches the project, or has ended, is not applied, and session start says which and why. |
-| Stop a rule being broken again | A command you corrected (`--not`, with `--use`) is denied every time it would run, in subagents and plan mode too, with the reason and what to run instead. Matching is by command tokens, so `CI=1 npm run fix`, `sh -c '...'`, `git -C dir ...`, `pnpm run ...`, `uv run ...`, `poetry run ...`, `python -m ...` and `npx ...` are caught. `grep`, `echo` and commit messages that only mention the command pass. |
+| Know when a rule stops applying | A rule can depend on the project (`--check`: a script, a file, a file's content) and can end (`--until`: a tag, a date, a file). This is worked out from the project every time, so nothing goes stale in a cache. A rule that blocks `npm run X` (or `pnpm`, `yarn`, `bun`) gets the check `script:X` by itself when it is recorded, if that script exists then; a script counts when any `package.json` of the project has it, up to four folders deep, installed packages left out. A rule that no longer matches the project, or has ended, is not applied, and session start says which rule, what it said, what it told Claude to use and why it stopped. |
+| Stop a rule being broken again | A command you corrected (`--not`, with `--use`) is denied every time it would run, in subagents and plan mode too, with the reason and what to run instead. Matching is by command tokens, so `CI=1 npm run fix`, `sh -c '...'`, `git -C dir ...`, `pnpm run ...`, `uv run ...`, `poetry run ...`, `python -m ...` and `npx ...` are caught. `grep`, `echo` and commit messages that only mention the command pass. The command the rule says to use instead always runs, also when it wraps the banned one (`uv run pytest` for a ban on `pytest`). |
 | Learn from what went wrong | When a command fails and a later one of the same program works, Claude is asked once to record what it learned (`--source failure`). Such a rule is never a block: it is shown before the command it is about. |
-| Keep instructions clean | Recording a rule that looks related to an existing one is refused until Claude says it replaces it, duplicates it, or is separate. A rule that replaces a CLAUDE.md line rewrites that one line. The old text stays in a comment below it. |
+| Keep instructions clean | Recording a rule that looks related to an existing one is refused until Claude says it replaces it, duplicates it, or is separate. A rule that replaces a CLAUDE.md line rewrites that one line. The old text stays in a comment below it. When that rule is later replaced, its line is rewritten with the new rule; when it is retired, its line is removed. |
 
 ## What it writes, and where
 
@@ -34,8 +41,8 @@ Needs `python3` 3.9 or later and `git` on the PATH. Standard library only, no pa
 |---|---|---|
 | `.still-true/rules/<id>.json` in your project | One file per rule: `text`, `why`, `who` (your `git config user.name`), `when`, `session`, `source` (`prompt`, `claude-md` or `failure`), `quote` (your words, as Claude reported them), `scope`, `applies` (in plain words), `mode` (`tell` or `block`), `use`, `check`, `until`, `replaced` (earlier text). | Yes, meant to be reviewed like code |
 | `.still-true/retired/<id>.json` | A rule dropped with `still-true retire`: the same file plus who retired it, when and why. | Yes |
-| `CLAUDE.md` in your project | Only with `--retire-line`. One exact line is replaced by the new rule, its reason and its rule ID. The old line is kept in a `<!-- still-true replaced: ... -->` comment under it, and the change is reported. Nothing else in the file changes, including line endings and file mode. | Yours to commit |
-| `$CLAUDE_PLUGIN_DATA/seen/` (or the temp folder) | Which rule IDs each agent of a session has already been shown, and which program last failed (a name like `npm`, never arguments). No prompt text, paths or command arguments. | No |
+| `CLAUDE.md` in your project | Only for a rule recorded with `--retire-line`. One exact line is replaced by the new rule, its reason and its rule ID, keeping a list marker such as `- `. The old line is kept in a `<!-- still-true replaced: ... -->` comment under it. Replacing that rule rewrites the line; retiring it removes the line and leaves the comment. Each change is reported. Nothing else in the file changes, including line endings and file mode. | Yours to commit |
+| `$CLAUDE_PLUGIN_DATA/seen/` (or the temp folder) | Which rule IDs each agent of a session has already been shown, and which program last failed (the first word of the command as typed, like `npm` or `uv`, never an argument). No prompt text, paths or command arguments. | No |
 
 Example from a test run on a copy of commander.js, with the name replaced and `session` left out:
 
@@ -59,7 +66,8 @@ Example from a test run on a copy of commander.js, with the name replaced and `s
 ```
 
 `still-true list` shows every rule of the project. `still-true retire ID --why '...'` drops a rule: the
-file moves to `.still-true/retired/` with who retired it, when and why.
+file moves to `.still-true/retired/` with who retired it, when and why, and a line the plugin wrote for
+it in CLAUDE.md is removed.
 
 ## Permissions it takes
 
@@ -79,18 +87,21 @@ file moves to `.still-true/retired/` with who retired it, when and why.
 
 Nothing that looks like a secret is ever written. Every value `record` would write is checked first,
 including text it keeps from older rules and the CLAUDE.md line it replaces. A suspected secret rejects
-the whole record and the value is never echoed back. The checks:
+the whole record and the value is never echoed back; Claude is told to record the rule again without
+the value. The checks:
 
-- known token shapes
-- `password = ...`, `password is ...` and `--password ...` forms
+- known token shapes, UUIDs, base32 seeds, `Basic` and `Bearer` headers, chat webhook addresses
+- `password = ...`, `password is ...`, `token <value>`, `?key=...` and `--password ...` forms
 - credentials in URLs
-- long random-looking strings and long hex strings
-- every value under a secret-named key in any `.env*` file
-- other `.env` values unless a committed file already holds them
+- random-looking strings of 20 characters or more, in one case or mixed, and long hex strings
+- every value under a secret-named key in any `.env*`, `*.env`, `.flaskenv`, `.npmrc` or `.pypirc` file
+- other values from those files unless a committed file already holds them
 - secret-named environment variables
 
-Known limit: a short secret with no label, not in any `.env` file, can pass. A rule that quotes a long
-hex string, such as a commit ID, is refused.
+When unsure, the guard refuses. Known limits: a short secret with no label, not in any of those files,
+can pass, and so can a password made of ordinary words with no label in front of it. A rule that quotes
+a long hex string or a UUID, such as a commit ID, is refused. Sentences about secrets ("the token
+endpoint is /oauth2/token", `TOKEN_TTL=604800`) are meant to pass; 20 such sentences are in the tests.
 
 ## Network and model calls
 
@@ -99,7 +110,7 @@ session you are already running; the plugin's hooks are local Python.
 
 ## How it was tested
 
-- `/usr/bin/python3 -B -m unittest discover -s tests`: 95 unit tests on Python 3.9. They cover the
+- `/usr/bin/python3 -B -m unittest discover -s tests`: 120 unit tests on Python 3.9. They cover the
   secret guard, the auto-approval, blocking and its false blocks, rule state, delivery and scope.
 - `tests/capture/`: 16 remarks inside real tasks, run headless against the plugin. 10 should be recorded,
   6 should not, and one of those carries a fake key. Latest: 10/10 recorded, 0/6 wrongly recorded, the

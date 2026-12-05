@@ -161,6 +161,51 @@ Pass marks are in the script's PASS table, written before the first run.
   team; the facts are from the docs.
 - Still untested: the end-to-end cases on a second model, Windows, projects without git.
 
+## Team review and its top five (5 Dec 22:21)
+- The four roles reviewed the whole project as subagents (one workflow, eight agents: four
+  reviews, four cross-checks). 45 findings, 6 of them high. Five fixes followed, each with its test
+  written first.
+- Fix 1, a replacement denied by its own rule: a ban on `pytest` with "use `uv run pytest`" denied
+  the replacement too, because the matcher reads through `uv run`. A part of the command line that
+  starts with the rule's `use` text, as typed, is now let through.
+- Fix 2, blocks dropped as stale: every blocked `npm run X` was checked against the root
+  `package.json` on every load, so a rule about a script that was already renamed, or that lives in
+  a sub-package, was never applied. Now the check `script:X` is added once, at record time, only if
+  the script exists then, and a script counts when any `package.json` up to four folders deep has
+  it (`node_modules`, `dist`, `build`, `vendor`, `target`, `coverage` and hidden folders left out).
+  The stale notice now says what the rule said and what it told Claude to use.
+- Fix 3, a CLAUDE.md line left behind: replacing a rule that has a plugin-written line rewrites that
+  line (list marker kept); retiring it removes the line and keeps the comment with the original
+  text. The line is found by its `(still-true rule <id>,` tag; with no such line, or more than one,
+  CLAUDE.md is not touched.
+- Fix 4, the secret guard, both ways. Now refused: a UUID, a lower-case or upper-case token of 20
+  characters or more, a base32 seed, a `Basic` header, `password is <three-part phrase>`,
+  `token <value>`, `?key=<value>`, a chat webhook address, a number under a secret-named key, and
+  values from `*.env`, `.flaskenv`, `.npmrc`, `.pypirc`. No longer refused: sentences about a secret
+  ("Password hashing is argon2id", "The token endpoint is /oauth2/token"), settings such as
+  `TOKEN_TTL=604800`, `PWDEBUG=console`, `KEYCLOAK_URL=...`, `npm_config_legacy_peer_deps=true`,
+  `-u 1000:1000`, the project's own folder path, a rule that contains a short `.env` value only as
+  part of a longer word, and the `PWD` and `OLDPWD` environment variables. The failure marker
+  stores only the first word of a command as typed, so no argument can be stored. The refusal now
+  tells Claude to record the rule again without the value.
+- Fix 5, install: plugin version is 1.0.0. The pushed commit (47d03fa, version 0.1.0) was installed
+  from GitHub into a new, empty config folder with `claude plugin marketplace add` and
+  `claude plugin install`: installed and enabled, and a headless session started there listed it
+  as loaded from the plugin cache with no `--plugin-dir`. That folder is not signed in, so no model
+  turn ran. Without a model, the installed copy's `still-true record` wrote a rule and its
+  session-start hook gave the rule back. Not run: a signed-in session on the installed copy, and
+  any install of the commits after 47d03fa, which are not pushed.
+- After the fixes: 120 unit tests pass. All of `tests/capture/cases.json` once, on
+  claude-fable-5-2 (earlier runs were on claude-opus-5-5): recorded 10/10, well formed 8/10 (P3 and
+  P7: the remark gives no reason, so `why` is "not given"), false 0/6, the fake key kept nowhere, no
+  record refused. `tests/e2e/b4.py` case E5 once: passed; the rule was recorded as a block with
+  `script:format:fix` added by itself and the fixer did not run. The held-out set was not run and
+  not looked at. `./check`: no FAIL.
+- Known and not fixed in this round: a rule can still not go stale from its file scope alone;
+  `--replaces` without `--not` drops the old rule's block; `timeout X`, `then X` and `pnpm fix` are
+  not read by the block matcher; the rule-file guard stops some harmless reads of
+  `.still-true/rules`; `python3` must be on the PATH; the project root is the git top level.
+
 ## Architecture
 `python3` standard library, tested with `/usr/bin/python3` (3.9.6). No network.
 
