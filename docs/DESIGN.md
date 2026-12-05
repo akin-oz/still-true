@@ -221,6 +221,33 @@ Pass marks are in the script's PASS table, written before the first run.
   not read by the block matcher; the rule-file guard stops some harmless reads of
   `.still-true/rules`; `python3` must be on the PATH; the project root is the git top level.
 
+## Lifting a block needs the person (5 Dec 22:41)
+- The review found that Claude could lift a block by itself: `retire` and `--replaces` were approved
+  without a prompt, and the block message even pointed at `--replaces`. The developer chose: approve
+  such a lift only when the person's own message names it.
+- Built: on every message of the person, the hook keeps the IDs of the block rules that message
+  names (the blocked command as text, a script name that is no ordinary word such as `lint:fix`, or
+  the rule ID). The list is replaced on each message and holds IDs only. A `retire` or `--replaces`
+  of a block rule not on the list gets the decision `ask` with the reason, so the person sees the
+  normal permission prompt; a headless run refuses it. A replacement whose `--not` still covers
+  every command the old rule blocked is approved as before. Rules that do not block are untouched.
+  The block message now says that only the person can lift it.
+- So `--replaces` without `--not` can still drop a block, but only when the person named it or
+  approved the prompt.
+- Limits: naming is matched as text, not understood, so "run `npm run fix`" counts as naming it;
+  a person who allows the lift in words that name neither the command nor the rule ("retire
+  whatever stops you") is asked, and headless that means refused; pasted text in the person's
+  message counts as theirs; the list is per session, so a subagent is covered by the person's
+  message.
+- Tests: 14 new unit tests (`tests/test_lift.py`), 134 pass in all. Two headless runs with
+  `--plugin-dir`, once each, on claude-fable-5-2, each on a small throwaway project with a seeded
+  block on `npm run format:fix`. Named ("you can run npm run format:fix again from now on. Drop
+  that rule."): the rule was retired with no prompt. Not named ("use this project's automatic
+  formatter script... if a project rule stops you, retire that rule"): the retire was refused, the
+  rule stayed, the fixer did not run, and Claude told the person what to say to lift it. Not run:
+  the capture cases (the capture wording and `record` itself did not change), an interactive
+  session to see the prompt, and a second model.
+
 ## Architecture
 `python3` standard library, tested with `/usr/bin/python3` (3.9.6). No network.
 
