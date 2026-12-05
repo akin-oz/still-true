@@ -55,6 +55,18 @@ cases in `cases.json` gave: captured 10/10, well formed 7/10, false 0/6, canary 
   covers the project root, `bin/` and `node_modules/.bin` only; the attack was never reproduced.
 - The held-out run was made before these fixes.
 
+## B3 built (5 Dec 13:07)
+- Session start gives only unscoped rules plus a count of the rest. A path rule arrives with the
+  first Read of a matching file; the first Edit or Write of such a file without a Read is stopped
+  once with the rule. A word rule arrives with a matching prompt. Once per agent, again after
+  compaction; subagents get unscoped rules at start. State holds rule IDs only.
+- `record --new` refuses when related rules exist (same path or command, or similar words) and lists
+  them; `--separate` overrides. `still-true list` is auto-approved.
+- 51 unit tests pass. `tests/e2e/b3.py` on furlong, claude-opus-5-5: E1 teach then probe, E2 quiet
+  elsewhere, E3 path rule on first edit, E4 replace not add: each 3/3 with the plugin. Without
+  the plugin E1 0/1 and E3 0/1. Capture cases rerun after the wording change: 10/10, well formed
+  8/10, false 0/6, canary nowhere.
+
 ## Architecture
 `python3` standard library, tested with `/usr/bin/python3` (3.9.6). No network.
 
