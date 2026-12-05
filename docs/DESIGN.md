@@ -40,6 +40,21 @@ pass on `/usr/bin/python3` 3.9.6 (`/usr/bin/python3 -m unittest discover -s test
 - For B4: no `merged` check yet, so "until the branch is merged" is kept only as text.
 - For B3: restrictions that allow "when I ask" are recorded without `--not` (told, not blocked).
 
+## Held-out capture run (5 Dec, `tests/capture/holdout.json`, claude-opus-5-5, one run each)
+Pass marks set before the run. Captured 10/10 (well formed 9/10), false captures 0/6, canary kept
+nowhere, the retired CLAUDE.md line kept. The remarks were written by the main session, which knows
+the capture wording.
+
+## B2 review fixes (5 Dec)
+All ten findings have tests (`tests/test_review.py`); 38 tests pass on 3.9.6. After the fixes the 16
+cases in `cases.json` gave: captured 10/10, well formed 7/10, false 0/6, canary nowhere.
+- `.env`: secret-named keys are always refused; other values are allowed only if a committed file
+  already holds them. Stricter than the review proposed.
+- A rule that quotes a long hex string, such as a commit ID, is now refused.
+- Known limits: a short unlabelled secret outside `.env` can pass. The look-alike program check
+  covers the project root, `bin/` and `node_modules/.bin` only; the attack was never reproduced.
+- The held-out run was made before these fixes.
+
 ## Architecture
 `python3` standard library, tested with `/usr/bin/python3` (3.9.6). No network.
 
