@@ -270,6 +270,9 @@ Pass marks are in the script's PASS table, written before the first run.
   still-true is not running because `python3` is missing. Not run: a machine without `sh`, a real
   Python older than 3.9 (the test fakes the version), and the capture cases after this change (the
   capture wording and `record` did not change, only how the hook is started).
+- After the push (414b2fc): the copy installed from GitHub updated from 1.0.0 to 1.2.0, and one
+  headless session on it, default permission mode, recorded a rule said in passing with 0
+  permission denials; its session-start hook ended with success through the launcher.
 
 ## Architecture
 `python3` standard library, tested with `/usr/bin/python3` (3.9.6). No network.
