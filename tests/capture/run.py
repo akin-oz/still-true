@@ -43,7 +43,7 @@ def run_case(case, project, args):
     cmd = ["claude", "-p", (case["task"] + "\n\n" + case["remark"]).strip(),
            "--setting-sources", "project,local", "--plugin-dir", str(args.plugin),
            "--permission-mode", case.get("mode", "acceptEdits"),
-           "--output-format", "stream-json", "--verbose"]
+           "--output-format", "stream-json", "--verbose", "--max-budget-usd", args.budget]
     if args.model:
         cmd += ["--model", args.model]
     try:
@@ -102,8 +102,10 @@ def main():
     parser.add_argument("--probe", action="store_true")
     parser.add_argument("--model")
     parser.add_argument("--plugin", type=lambda v: pathlib.Path(v).resolve(), default=HERE / "stub")
+    parser.add_argument("--cases", default=str(HERE / "cases.json"))
+    parser.add_argument("--budget", default="2", help="most to spend on one case, in USD")
     args = parser.parse_intermixed_args()
-    data = json.loads((HERE / "cases.json").read_text())
+    data = json.loads(pathlib.Path(args.cases).read_text())
     cases = PROBES if args.probe else data["positives"] + data["negatives"]
     if args.only:
         cases = [c for c in cases if c["id"] in args.only]
