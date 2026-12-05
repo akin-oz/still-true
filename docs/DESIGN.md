@@ -100,6 +100,14 @@ Pass marks are in the script's PASS table, written before the first run.
 - After these changes: 77 unit tests pass; capture cases 10/10, well formed 8/10, false 0/6,
   canary nowhere (one rerun before the `;` fix gave 9/10, P2 missed by that). E7 3/3.
 
+## B6 README (5 Dec)
+- README replaces the brief: install, six jobs, what is written where, permissions, secrets, no
+  network or model call, test results, limits. `./check` has no FAIL.
+- From the long run: a rule learned from Claude's own failure had become a block. `--not` with
+  `--source failure` is now stored as `--runs` (shown once before the command). Only a person's
+  correction blocks.
+- docs/DEMO.md rewritten to match the plugin as built.
+
 ## Architecture
 `python3` standard library, tested with `/usr/bin/python3` (3.9.6). No network.
 
