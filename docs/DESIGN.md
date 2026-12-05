@@ -200,8 +200,16 @@ Pass marks are in the script's PASS table, written before the first run.
   hand on that installed copy, without a model: `record` of a block on `npm run fix` wrote the
   check `script:fix` from a `package.json` two folders down, the PreToolUse hook denied
   `cd packages/web && npm run fix`, a rule recorded with `--retire-line` changed its CLAUDE.md line
-  and `retire` removed it again. Not run: a signed-in session on an installed copy (both folders
-  are not logged in), so no model turn has run on a GitHub install.
+  and `retire` removed it again.
+- Then the developer signed in to the second folder and two headless sessions ran on the copy
+  installed from GitHub, with no `--plugin-dir`, on claude-fable-5-2, once each, in a new empty
+  project. Session 1 was given a small task and, in passing, "from now on commit messages in this
+  project are written in English, because the reviewers only read English": the rule file was
+  written by the plugin's own approved `record` command, with the reason and the quote. Session 2
+  was asked in Turkish to add a README section and commit it: the commit message was in English
+  and the answer named the rule as the reason. An earlier try at session 2 proved nothing (its
+  task needed no change, so nothing was committed) and is not counted. Not run: this on a machine
+  other than the developer's, and a comparison run without the plugin.
 - After the fixes: 120 unit tests pass. All of `tests/capture/cases.json` once, on
   claude-fable-5-2 (earlier runs were on claude-opus-5-5): recorded 10/10, well formed 8/10 (P3 and
   P7: the remark gives no reason, so `why` is "not given"), false 0/6, the fake key kept nowhere, no
