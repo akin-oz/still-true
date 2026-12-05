@@ -90,9 +90,28 @@ class State(Base):
         (self.root / "package.json").unlink()
         self.assertEqual(self.state(check=[{"script": "test:unit"}]), "unknown")
 
-    def test_banned_npm_script_that_no_longer_exists_makes_the_rule_stale(self):
-        self.assertEqual(self.state(mode="block", scope={"commands": [["npm", "run", "e2e:all"]]}), "stale")
+    def test_a_block_with_no_check_stays_live_whatever_scripts_exist(self):
+        # A rule about a script that was already gone when it was recorded must still apply.
+        self.assertEqual(self.state(mode="block", scope={"commands": [["npm", "run", "e2e:all"]]}), "live")
         self.assertEqual(self.state(mode="block", scope={"commands": [["npm", "run", "lint"]]}), "live")
+
+    def test_a_script_is_looked_for_in_every_package_json_of_the_project(self):
+        (self.root / "packages" / "web").mkdir(parents=True)
+        (self.root / "packages" / "web" / "package.json").write_text(json.dumps({"scripts": {"fix": "eslint --fix"}}))
+        (self.root / "node_modules" / "dep").mkdir(parents=True)
+        (self.root / "node_modules" / "dep" / "package.json").write_text(json.dumps({"scripts": {"prepare": "x"}}))
+        self.assertEqual(self.state(check=[{"script": "fix"}]), "live")
+        self.assertEqual(self.state(check=[{"script": "lint"}]), "live")
+        self.assertEqual(self.state(check=[{"script": "nowhere"}]), "stale")
+        self.assertEqual(self.state(check=[{"script": "prepare"}]), "stale")
+
+    def test_a_stale_notice_says_what_the_rule_was_and_what_to_use(self):
+        self.seed(rule("old-fix", "Never run the fixer", mode="block", use="npm run lint",
+                       scope={"commands": [["npm", "run", "fix"]]}, check=[{"script": "fix"}]))
+        text = self.send("SessionStart", source="startup")["additionalContext"]
+        self.assertIn("old-fix no longer matches the project", text)
+        self.assertIn("Never run the fixer", text)
+        self.assertIn("npm run lint", text)
 
     def test_session_start_reports_stale_and_ended_and_leaves_them_out(self):
         self.seed(rule("old-e2e", "Run e2e with npm run test:e2e", check=[{"script": "test:e2e"}]),
@@ -196,6 +215,37 @@ class Blocking(Base):
     def test_broken_rule_file_does_not_break_other_commands(self):
         (self.root / ".still-true" / "rules" / "bad.json").write_text("{nope")
         self.assertEqual(self.bash("ls"), {})
+        self.assertEqual(self.bash("npm run lint:fix").get("permissionDecision"), "deny")
+
+
+class ReplacementAlwaysRuns(Base):
+    """The command the person said to use instead must never be denied by its own rule."""
+
+    def test_a_replacement_that_wraps_the_banned_command_passes(self):
+        self.seed(rule("no-bare-pytest", "Never run bare pytest", mode="block",
+                       scope={"commands": [["pytest"]]}, use="uv run pytest"))
+        for command in ("uv run pytest", "uv run pytest -q tests/unit", "cd services/api && uv run pytest",
+                        "CI=1 uv run pytest -x"):
+            with self.subTest(command):
+                self.assertEqual(self.bash(command), {}, command)
+        for command in ("pytest", "python -m pytest", "poetry run pytest", ".venv/bin/pytest -q",
+                        "uv run pytest; pytest", "uv run pytest && python3 -m pytest",
+                        "sh -c 'pytest'"):
+            with self.subTest(command):
+                self.assertEqual(self.bash(command).get("permissionDecision"), "deny", command)
+
+    def test_a_replacement_with_another_runner_passes(self):
+        (self.root / "package.json").write_text(json.dumps({"scripts": {"build": "vite build"}}))
+        self.seed(rule("no-npm-build", "Never build with npm", mode="block",
+                       scope={"commands": [["npm", "run", "build"]]}, use="pnpm run build"))
+        self.assertEqual(self.bash("pnpm run build"), {})
+        self.assertEqual(self.bash("pnpm run build --filter web"), {})
+        self.assertEqual(self.bash("npm run build").get("permissionDecision"), "deny")
+        self.assertEqual(self.bash("yarn run build").get("permissionDecision"), "deny")
+
+    def test_a_replacement_that_cannot_be_read_changes_nothing(self):
+        self.seed(rule("no-fix", "Never run fix", mode="block",
+                       scope={"commands": [["npm", "run", "lint:fix"]]}, use="run 'the check"))
         self.assertEqual(self.bash("npm run lint:fix").get("permissionDecision"), "deny")
 
 

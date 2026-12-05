@@ -21,18 +21,57 @@ def _file(root, name):
     return path
 
 
-def _scripts(root):
+SKIPPED_FOLDERS = {"node_modules", "dist", "build", "vendor", "target", "coverage"}
+DEPTH = 4
+
+
+def _scripts_in(path):
+    """The script names of one package.json, or None when it cannot be read."""
     try:
-        return json.loads((pathlib.Path(root) / "package.json").read_text()).get("scripts") or {}
+        scripts = json.loads(path.read_text()).get("scripts") or {}
+        return set(scripts) if isinstance(scripts, dict) else set()
     except (OSError, ValueError, AttributeError):
+        return None
+
+
+def _scripts_below(root):
+    """(script names, was any package.json readable) for the folders under the root, a few levels deep.
+    Installed packages and build output are not the project's own scripts."""
+    names, readable, top = set(), False, str(root)
+    for folder, folders, files in os.walk(top):
+        deep = os.path.relpath(folder, top).count(os.sep) + 1 if folder != top else 0
+        folders[:] = [] if deep >= DEPTH else sorted(
+            f for f in folders if f not in SKIPPED_FOLDERS and not f.startswith("."))
+        if folder != top and "package.json" in files:
+            found = _scripts_in(pathlib.Path(folder) / "package.json")
+            if found is not None:
+                names, readable = names | found, True
+    return names, readable
+
+
+def has_script(root, name, walked=None):
+    """True when any package.json of the project has the script: the root's, or a sub-package's
+    (a workspace, a `frontend/` folder). CannotTell when the project has no readable package.json.
+    `walked` lets one caller reuse the walk for several rules."""
+    top = _scripts_in(pathlib.Path(root) / "package.json")
+    if top is not None and name in top:
+        return True
+    walked = {} if walked is None else walked
+    if "below" not in walked:
+        walked["below"] = _scripts_below(root)
+    names, readable = walked["below"]
+    if name in names:
+        return True
+    if top is None and not readable:
         raise CannotTell()
+    return False
 
 
-def holds(condition, root):
+def holds(condition, root, walked=None):
     """True or False for one KIND:VALUE condition; CannotTell when the project cannot answer."""
     (kind, value), = condition.items()
     if kind == "script":
-        return value in _scripts(root)
+        return has_script(root, value, walked)
     if kind == "path":
         return _file(root, value).exists()
     if kind == "absent":
@@ -56,26 +95,34 @@ def holds(condition, root):
     raise CannotTell()
 
 
-def _implied(rule):
-    """A blocked `npm run X` only makes sense while script X exists."""
-    for command in (rule.get("scope") or {}).get("commands") or []:
+def implied(commands, root):
+    """A blocked `npm run X` only makes sense while script X exists. Worked out once, when the rule
+    is recorded, and only for a script that exists then: a rule about a script that is already gone
+    (renamed, removed) must still apply."""
+    found, walked = [], {}
+    for command in commands:
         if len(command) >= 3 and command[0] in ("npm", "pnpm", "yarn", "bun") and command[1] == "run":
-            yield {"script": command[2]}
+            try:
+                if has_script(root, command[2], walked) and {"script": command[2]} not in found:
+                    found.append({"script": command[2]})
+            except CannotTell:
+                pass
+    return found
 
 
-def of(rule, root):
+def of(rule, root, walked=None):
     """Return (state, the condition that decided it as 'kind value', or '')."""
     unknown = ""
     try:
         for condition in rule.get("until") or []:
             try:
-                if holds(condition, root):
+                if holds(condition, root, walked):
                     return ENDED, _say(condition)
             except CannotTell:
                 unknown = unknown or _say(condition)
-        for condition in list(rule.get("check") or []) + list(_implied(rule)):
+        for condition in rule.get("check") or []:
             try:
-                if not holds(condition, root):
+                if not holds(condition, root, walked):
                     return STALE, _say(condition)
             except CannotTell:
                 unknown = unknown or _say(condition)
@@ -91,15 +138,17 @@ def _say(condition):
 
 def split(rules, root):
     """Rules that apply (live or unknown), and notices for the ones that stopped applying."""
-    applying, notices = [], []
+    applying, notices, walked = [], [], {}
     for rule in rules:
-        status, why = of(rule, root)
+        status, why = of(rule, root, walked)
         if status in (LIVE, UNKNOWN):
             applying.append(rule)
         elif status == STALE:
+            said = str(rule.get("text") or "").rstrip(".")
+            instead = " Use instead: %s." % rule["use"] if rule.get("use") else ""
             notices.append("still-true: rule %s no longer matches the project (%s fails), so it is not applied. "
-                           "Ask the person whether to replace it (record --replaces %s) or drop it."
-                           % (rule["id"], why, rule["id"]))
+                           "It said: %s.%s Ask the person whether to replace it (record --replaces %s) or drop it."
+                           % (rule["id"], why, said, instead, rule["id"]))
         else:
             notices.append("still-true: rule %s has ended (%s), so it is not applied." % (rule["id"], why))
     return applying, notices

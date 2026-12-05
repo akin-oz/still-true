@@ -1,7 +1,10 @@
 """What the careful read needs: every kept rule says why, where it came from and where it applies."""
+import os
+import subprocess
+import sys
 import unittest
 
-from test_record import Project
+from test_record import CLI, Project
 
 
 class Readable(Project):
@@ -38,6 +41,76 @@ class Readable(Project):
         done = self.record("--new", "--retire-line", "Run npm test.", why="because <!-- hidden")
         self.assertNotEqual(done.returncode, 0)
         self.assertEqual((self.root / "CLAUDE.md").read_text(), "Run npm test.\n")
+
+
+class ClaudeMdLineFollowsItsRule(Project):
+    """A line the plugin wrote into CLAUDE.md must not outlive the rule it names."""
+
+    def setUp(self):
+        super().setUp()
+        self.notes = self.root / "CLAUDE.md"
+        self.notes.write_text("# Notes\n\n- Run npm test.\n- Keep commits small.\n")
+        done = self.record("--new", "--retire-line", "- Run npm test.", rule="For tests, run node --test directly",
+                           why="npm test also lints")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.first = self.rules()[0]["id"]
+
+    def retire(self, rule_id, why="the person dropped it"):
+        return subprocess.run([sys.executable, str(CLI), "retire", rule_id, "--why", why], cwd=self.root,
+                              capture_output=True, text=True, env=dict(os.environ))
+
+    def test_the_new_line_keeps_the_list_marker(self):
+        self.assertTrue(self.notes.read_text().splitlines()[2].startswith("- For tests, run node --test directly."))
+
+    def test_replacing_the_rule_rewrites_its_line(self):
+        done = self.record("--replaces", self.first, rule="For tests, run npm run test:unit", why="CI uses it")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        new = self.rules()[0]
+        lines = self.notes.read_text().splitlines()
+        self.assertEqual(lines[2], "- For tests, run npm run test:unit. Reason: CI uses it. (still-true rule %s, "
+                                   "Test Person, %s)" % (new["id"], new["when"]))
+        self.assertNotIn("(still-true rule %s," % self.first, self.notes.read_text())
+        self.assertNotIn("node --test", "\n".join(l for l in lines if "<!--" not in l))
+        self.assertEqual(lines[3], "<!-- still-true replaced: - Run npm test. -->")
+        self.assertEqual(lines[4], "- Keep commits small.")
+        self.assertEqual(len(lines), 5)
+        self.assertIn("CLAUDE.md", done.stdout)
+
+    def test_retiring_the_rule_removes_its_line_and_keeps_the_old_text_in_the_comment(self):
+        done = self.retire(self.first)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        text = self.notes.read_text()
+        self.assertNotIn("still-true rule", text)
+        self.assertNotIn("node --test", text)
+        self.assertEqual(text.splitlines(), ["# Notes", "", "<!-- still-true replaced: - Run npm test. -->",
+                                             "- Keep commits small."])
+        self.assertIn("CLAUDE.md", done.stdout)
+
+    def test_a_replacement_that_would_open_a_comment_changes_nothing(self):
+        before = self.notes.read_text()
+        done = self.record("--replaces", self.first, rule="For tests, run npm run test:unit", why="see <!-- this")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(self.notes.read_text(), before)
+        self.assertEqual(self.rules()[0]["id"], self.first)
+
+    def test_rules_without_a_line_leave_claude_md_alone(self):
+        self.record("--new", "--separate", rule="Commit messages in English", why="team rule")
+        other = [r["id"] for r in self.rules() if r["id"] != self.first][0]
+        before = self.notes.read_bytes()
+        self.assertEqual(self.record("--replaces", other, rule="Commit messages in plain English").returncode, 0)
+        self.assertEqual(self.retire(self.rules()[0]["id"] if self.rules()[0]["id"] != self.first
+                                     else self.rules()[1]["id"]).returncode, 0)
+        self.assertEqual(self.notes.read_bytes(), before)
+
+    def test_windows_line_ends_are_kept(self):
+        self.notes.write_bytes(self.notes.read_bytes().replace(b"\n", b"\r\n"))
+        self.assertEqual(self.record("--replaces", self.first, rule="For tests, run npm run test:unit").returncode, 0)
+        data = self.notes.read_bytes()
+        self.assertEqual(data.count(b"\r\n"), data.count(b"\n"))
+        self.assertEqual(self.retire(self.rules()[0]["id"]).returncode, 0)
+        data = self.notes.read_bytes()
+        self.assertEqual(data.count(b"\r\n"), data.count(b"\n"))
+        self.assertNotIn(b"still-true rule", data)
 
 
 class FailureNeverBlocks(Project):

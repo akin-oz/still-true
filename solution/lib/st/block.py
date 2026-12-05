@@ -141,6 +141,17 @@ def programs(command):
     return [run[0] for run in runs if run[0] not in LOOKUPS and SAFE_NAME.fullmatch(run[0])]
 
 
+def typed_programs(command):
+    """The first word of each part of a command, as typed: `uv` for `uv run X`, `npx` for `npx X`.
+    Unlike `programs`, nothing after the first word is ever returned, so an option value cannot be."""
+    try:
+        segments = _segments(command)
+    except ValueError:
+        return []
+    names = [_as_typed(segment)[0] for segment in segments if _as_typed(segment)]
+    return [name for name in names if name not in LOOKUPS and name != "cd" and SAFE_NAME.fullmatch(name)]
+
+
 READ_ONLY = {"cat", "ls", "head", "tail", "grep", "rg", "jq", "wc", "stat", "file", "less", "tree", "diff",
              "still-true"}
 GIT_READ = {"log", "show", "diff", "status", "blame", "add", "ls-files"}
@@ -221,10 +232,27 @@ def files_named(command):
     return named
 
 
-def matches(banned_list, command):
-    """True when any banned command runs. An unreadable command is allowed."""
+def _as_typed(tokens):
+    while tokens and ASSIGNMENT.match(tokens[0]):
+        tokens = tokens[1:]
+    return tokens
+
+
+def matches(banned_list, command, instead=""):
+    """True when any banned command runs. An unreadable command is allowed.
+    `instead` is the command the rule says to use: a part of the command line that starts with it,
+    as typed, is let through even when it wraps the banned command (`uv run X` for a ban on X)."""
     try:
-        runs = [run for segment in _segments(command) for run in _unwrap(segment)]
+        segments = _segments(command)
+        allowed = shlex.split(instead) if instead else []
     except ValueError:
-        return False
-    return any(_runs(banned, run) for banned in banned_list if banned for run in runs)
+        try:
+            segments, allowed = _segments(command), []
+        except ValueError:
+            return False
+    for segment in segments:
+        if allowed and _as_typed(segment)[:len(allowed)] == allowed:
+            continue
+        if any(_runs(banned, run) for run in _unwrap(segment) for banned in banned_list if banned):
+            return True
+    return False

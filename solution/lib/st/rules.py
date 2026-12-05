@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 import time
 
-from st import guard, scope
+from st import guard, scope, state
 
 FOLDER = pathlib.Path(".still-true", "rules")
 CHECK_KINDS = ("script", "path", "absent", "contains", "tag", "date")
@@ -78,6 +78,37 @@ def _write(path, text):
     os.replace(temp, str(path))
 
 
+MARKER = re.compile(r"\s*(?:(?:[-*+]|\d+[.)])\s+)?")
+
+
+def _notes(root):
+    """The project's CLAUDE.md as (path, lines). Each line keeps its own `\r`, so line ends survive."""
+    notes, lines = root / "CLAUDE.md", []
+    _inside(root, notes)
+    if notes.is_file():
+        with notes.open(encoding="utf-8", newline="") as stream:
+            lines = stream.read().split("\n")
+    return notes, lines
+
+
+def _line_of(root, rule_id):
+    """(path, lines, index) of the one CLAUDE.md line this plugin wrote for a rule; index None if there is none."""
+    try:
+        notes, lines = _notes(root)
+    except (Refused, OSError, UnicodeError):
+        return None, [], None
+    tag = "(still-true rule %s," % rule_id
+    hits = [i for i, line in enumerate(lines) if tag in line and "<!--" not in line]
+    return notes, lines, hits[0] if len(hits) == 1 else None
+
+
+def _notes_line(rule, who):
+    line = rule["text"].rstrip(".") + "."
+    if rule["why"] and rule["why"].strip().lower() != "not given":
+        line += " Reason: %s." % rule["why"].rstrip(".")
+    return line + " (still-true rule %s, %s, %s)" % (rule["id"], who, rule["when"])
+
+
 def _slug(text, taken):
     base = "-".join(re.findall("[a-z0-9]+", text.lower()))[:40].strip("-") or "rule"
     candidate, number = base, 2
@@ -107,7 +138,14 @@ def retire(root, rule_id, why):
     folder.mkdir(parents=True, exist_ok=True)
     _write(folder / (rule["id"] + ".json"), json.dumps(rule, indent=2, ensure_ascii=False) + "\n")
     (root / FOLDER / (pathlib.Path(rule["id"]).name + ".json")).unlink()
-    return ["Retired rule %s; it is kept in .still-true/retired/ with the reason." % rule["id"]]
+    said = ["Retired rule %s; it is kept in .still-true/retired/ with the reason." % rule["id"]]
+    notes, lines, at = _line_of(root, rule["id"])
+    if at is not None:
+        # The line would otherwise keep telling Claude a rule the person dropped.
+        del lines[at]
+        _write(notes, "\n".join(lines))
+        said.append("Removed its line from CLAUDE.md; a line it once replaced stays in the comment there.")
+    return said
 
 
 def applies(scope):
@@ -148,7 +186,8 @@ def record(root, args):
     # The author comes from git, not from the agent: .env often repeats it, so check only its shape.
     reason = guard.find_secret(inputs + history, root) or guard.shape_of_secret(who)
     if reason:
-        raise Refused("Not recorded: %s. Nothing was written. Do not retry with the value reworded." % reason)
+        raise Refused("Not recorded: %s. Nothing was written. Never record the value itself. If the rule is "
+                      "worth keeping, record it again without the value: say what it is for, not what it is." % reason)
 
     if args.duplicate:
         if args.duplicate not in by_id:
@@ -171,19 +210,24 @@ def record(root, args):
                       "if it says the same, --duplicate ID; if it is a separate rule, add --separate.",
                       *[describe(rule) for rule in near])
 
-    notes, lines, plain = root / "CLAUDE.md", [], []
+    notes, lines, plain, mirror = root / "CLAUDE.md", [], [], None
     if args.retire_line:
-        # CLAUDE.md follows `@path` as an import and hides what is inside a comment.
-        if any(re.search(r"^@|\s@[~./]|<!--|-->", value or "") for value in (args.rule, args.why)):
-            raise Refused("A rule written into CLAUDE.md cannot start an import or a comment.")
-        _inside(root, notes)
-        if notes.is_file():
-            with notes.open(encoding="utf-8", newline="") as stream:
-                lines = stream.read().split("\n")
+        notes, lines = _notes(root)
         plain = [line.rstrip("\r") for line in lines]
         if plain.count(args.retire_line) != 1:
             raise Refused("--retire-line must match exactly one whole line of CLAUDE.md.")
+    if old:
+        # The line this plugin wrote for the rule being replaced, if it wrote one.
+        found = _line_of(root, old["id"])
+        if found[2] is not None:
+            notes, lines, mirror = found
+    if args.retire_line or mirror is not None:
+        # CLAUDE.md follows `@path` as an import and hides what is inside a comment.
+        if any(re.search(r"^@|\s@[~./]|<!--|-->", value or "") for value in (args.rule, args.why)):
+            raise Refused("A rule written into CLAUDE.md cannot start an import or a comment.")
 
+    checks = parse_conditions(args.check)
+    checks += [condition for condition in state.implied(banned, root) if condition not in checks]
     # Unreadable files keep their names too, so they are never written over.
     rule_id = _slug(args.rule, set(by_id) | {path.stem for path in (root / FOLDER).glob("*.json")})
     rule = {
@@ -196,7 +240,7 @@ def record(root, args):
                             "runs": runs}),
         "mode": "block" if banned else "tell",
         "use": args.use or "",
-        "check": parse_conditions(args.check), "until": parse_conditions(args.until),
+        "check": checks, "until": parse_conditions(args.until),
         "replaced": history,
     }
 
@@ -210,15 +254,20 @@ def record(root, args):
         if path.is_file():
             path.unlink()
         said.append("It replaces %s; the old text is kept in the new file." % old["id"])
-    if args.retire_line:
-        at = plain.index(args.retire_line)
+    at = plain.index(args.retire_line) if args.retire_line else None
+    if at is not None and at != mirror:
         end = "\r" if lines[at].endswith("\r") else ""
         kept = re.sub("-(?=-)", "- ", args.retire_line)
-        line = args.rule.rstrip(".") + "."
-        if args.why and args.why.strip().lower() != "not given":
-            line += " Reason: %s." % args.why.rstrip(".")
-        line += " (still-true rule %s, %s, %s)" % (rule_id, who, rule["when"])
+        line = MARKER.match(args.retire_line).group(0) + _notes_line(rule, who)
         lines[at] = "%s%s\n<!-- still-true replaced: %s -->%s" % (line, end, kept, end)
+        if mirror is not None:
+            del lines[mirror]
         _write(notes, "\n".join(lines))
         said.append("Changed one line of CLAUDE.md; the old line is kept in a comment below it.")
+    elif mirror is not None:
+        # Otherwise CLAUDE.md would go on stating the replaced rule, under an ID that no longer exists.
+        end = "\r" if lines[mirror].endswith("\r") else ""
+        lines[mirror] = MARKER.match(lines[mirror]).group(0) + _notes_line(rule, who) + end
+        _write(notes, "\n".join(lines))
+        said.append("Changed the line in CLAUDE.md that carried the replaced rule.")
     return said

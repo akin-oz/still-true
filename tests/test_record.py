@@ -36,6 +36,41 @@ class Project(unittest.TestCase):
                        if p.is_file() and ".git" not in p.parts and not p.name.startswith(".env"))
 
 
+class ScriptCheckAtRecordTime(Project):
+    """A blocked `npm run X` gets a script check only if script X exists when the rule is recorded."""
+
+    def scripts(self, where, **scripts):
+        folder = self.root / where
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "package.json").write_text(json.dumps({"scripts": scripts}))
+
+    def test_script_that_exists_is_written_as_a_check(self):
+        self.scripts(".", fix="eslint --fix", lint="eslint")
+        self.assertEqual(self.record("--new", "--not", "npm run fix", "--use", "npm run lint", rule="No fixer").returncode, 0)
+        self.assertEqual(self.rules()[0]["check"], [{"script": "fix"}])
+
+    def test_script_in_a_sub_package_counts(self):
+        self.scripts(".", lint="eslint")
+        self.scripts("packages/web", fix="eslint --fix")
+        self.record("--new", "--not", "pnpm run fix", "--use", "pnpm run lint", rule="No fixer")
+        self.assertEqual(self.rules()[0]["check"], [{"script": "fix"}])
+
+    def test_script_already_gone_gets_no_check_so_the_rule_applies(self):
+        self.scripts(".", **{"check:lint": "eslint"})
+        self.record("--new", "--not", "npm run lint", "--use", "npm run check:lint", rule="lint was renamed")
+        self.assertEqual(self.rules()[0]["check"], [])
+        self.assertEqual(self.rules()[0]["mode"], "block")
+
+    def test_a_check_given_by_hand_is_not_doubled(self):
+        self.scripts(".", fix="eslint --fix")
+        self.record("--new", "--not", "npm run fix", "--check", "script:fix", rule="No fixer")
+        self.assertEqual(self.rules()[0]["check"], [{"script": "fix"}])
+
+    def test_no_package_json_at_all_gets_no_check(self):
+        self.record("--new", "--not", "npm run fix", rule="No fixer")
+        self.assertEqual(self.rules()[0]["check"], [])
+
+
 class Writing(Project):
     def test_writes_who_when_why_and_scope(self):
         done = self.record("--new", "--not", "npx vitest", "--use", "npm run test:unit",

@@ -118,7 +118,8 @@ def start_text(found, broken, notices=()):
 
 def denied(command, found):
     for rule in found:
-        if rule.get("mode") == "block" and block.matches((rule.get("scope") or {}).get("commands") or [], command):
+        if rule.get("mode") == "block" and block.matches((rule.get("scope") or {}).get("commands") or [], command,
+                                                         rule.get("use") or ""):
             said = rules.describe(rule)
             if rule.get("use"):
                 said += " Use instead: %s" % rule["use"]
@@ -147,7 +148,8 @@ def learned(data):
     """Failure, then success with the same program: ask once to record what was learned."""
     if data.get("tool_name") != "Bash" or data.get("is_interrupt"):
         return None
-    names = block.programs((data.get("tool_input") or {}).get("command", ""))
+    # Only the first word as typed is kept between calls, so no argument can end up in the stored name.
+    names = block.typed_programs((data.get("tool_input") or {}).get("command", ""))
     seen = for_agent(data)
     if data.get("hook_event_name") == "PostToolUseFailure":
         if names:
