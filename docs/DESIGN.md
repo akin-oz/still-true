@@ -193,8 +193,15 @@ Pass marks are in the script's PASS table, written before the first run.
   `claude plugin install`: installed and enabled, and a headless session started there listed it
   as loaded from the plugin cache with no `--plugin-dir`. That folder is not signed in, so no model
   turn ran. Without a model, the installed copy's `still-true record` wrote a rule and its
-  session-start hook gave the rule back. Not run: a signed-in session on the installed copy, and
-  any install of the commits after 47d03fa, which are not pushed.
+  session-start hook gave the rule back.
+- After the push of these fixes (e1bdaa6): the first folder updated from 0.1.0 to 1.0.0 with
+  `claude plugin marketplace update` and `claude plugin update`, and a second empty config folder
+  got 1.0.0 by a fresh install; a headless session there listed still-true 1.0.0 as loaded. Run by
+  hand on that installed copy, without a model: `record` of a block on `npm run fix` wrote the
+  check `script:fix` from a `package.json` two folders down, the PreToolUse hook denied
+  `cd packages/web && npm run fix`, a rule recorded with `--retire-line` changed its CLAUDE.md line
+  and `retire` removed it again. Not run: a signed-in session on an installed copy (both folders
+  are not logged in), so no model turn has run on a GitHub install.
 - After the fixes: 120 unit tests pass. All of `tests/capture/cases.json` once, on
   claude-fable-5-2 (earlier runs were on claude-opus-5-5): recorded 10/10, well formed 8/10 (P3 and
   P7: the remark gives no reason, so `why` is "not given"), false 0/6, the fake key kept nowhere, no
