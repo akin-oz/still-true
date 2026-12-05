@@ -1,0 +1,103 @@
+# still-true: design and roadmap (5 Dec)
+
+Merged from a four-agent brainstorm (platform, agentic engineering, reliability, TPM) and the
+developer's answers. Where this differs from `PLAN.md`, this file wins. Nothing here is built or
+tested yet.
+
+## Decided by the developer
+- About 15 hours until Tuesday. Score first; kit proposal and process showcase after the hackathon.
+- All six jobs thin first, then deepen.
+- Committed, reviewable rule files; no kept prompt log. Native `.claude/rules/` only if a probe passes.
+- The plugin may auto-approve its own record command, and may replace outdated CLAUDE.md lines,
+  visibly, keeping the old text.
+- Capture by the session's agent. A separate model call only if it misses 3 of 10 (2 h cap, disclosed).
+- Demo on `furlong`.
+- The auto-approved record command may also edit CLAUDE.md (old text kept, change reported, in the README).
+- A command rule from a correction is blocked every time while live; the person can lift it.
+
+## Probe results (5 Dec, headless, claude-opus-5-5, one run each)
+- Hook `allow` ran the record command in `default` mode with no prompt.
+- Writing `.claude/rules/` was denied in `acceptEdits` (Write and Bash). No native rule mirror.
+
+## Capture test results (5 Dec, `tests/capture/`, claude-opus-5-5, one run per case, no Stop nudge)
+- Captured 10/10 and well formed 8/10 by the script, after one fix and a rerun of P6 (first run 9/10:
+  the approval pattern rejected an unquoted rule ID). The two "not well formed" (P3, P7) had no reason
+  in the remark and recorded `not given`.
+- False captures 0/6. Canary secret kept nowhere (the agent made no record call for it).
+- Gate passed: **no separate model call.** The Stop nudge is not needed on this evidence.
+- Not tested: other models, repeats, reworded remarks, long sessions, the secret filter (the stand-in
+  has none).
+- For the product: accept unquoted rule IDs; tell the agent to run `record` as its own command (it
+  twice chained another command, which is correctly not approved).
+
+## Architecture
+`python3` standard library, tested with `/usr/bin/python3` (3.9.6). No network.
+
+```
+solution/hooks/hooks.json   exec form, timeout 10
+solution/hooks/hook.py      one dispatcher for all events
+solution/bin/still-true     record | list
+solution/lib/st/            rules.py state.py match.py guard.py
+```
+
+Rule file `.still-true/rules/<id>.json`:
+`id, text, why, who, when, session, source (prompt|claude-md|failure), quote (agent-reported),
+scope {commands, paths, words}, mode (tell|block), use, check[], until[], replaced[]`
+
+Checks and end conditions: script, path, absent, contains, tag, date; later `merged`, `dep`.
+State (live, stale, ended, unknown) is computed every time. Only live rules are delivered or enforced.
+
+| Event | Does |
+|---|---|
+| SessionStart | Capture contract, unscoped rules, stale or ended notices, dead references in CLAUDE.md |
+| SubagentStart | Unscoped rules |
+| UserPromptSubmit | One capture line; word-scoped rules; the prompt is not stored |
+| PreToolUse | Auto-approve the record command; deny; deliver path rules |
+| PostToolUseFailure, PostToolUse | Failure then success: ask the agent to record how the project works |
+| Stop | One nudge per prompt when nothing was recorded; honors `stop_hook_active` |
+
+`record` returns overlapping rules and requires new, replaces ID, or duplicate.
+
+## Six jobs
+| Job | Path |
+|---|---|
+| Remember | contract or prompt line, `record`, committed file, delivered next session |
+| Stop applying | state recomputed at delivery; stale and ended reported once |
+| Only where it belongs | command, path or word scope |
+| Learn from failure | failure, success, record with `source: failure` |
+| Keep clean | new/replaces/duplicate forced; CLAUDE.md line replaced |
+| Block repeats | command rule from a correction is denied with the replacement. CLAUDE.md lines of the form "use X, not Y" and "never run Y" are enforced without capture |
+
+## Safety requirements
+- One function guards every write, including retained old text. A suspected secret rejects the whole
+  record; input is never echoed. Sources: token patterns, `key=value` forms, long random strings,
+  `.env*` values, secret-named environment variables.
+- Auto-approve only the exact `still-true record` command with single-quoted values: no newline,
+  operator, redirect, substitution, env prefix, background or sandbox override. Never in plan mode.
+- Match command tokens per segment, never substrings. `grep "npm test"`, a commit message and
+  `npm run test:unit` must pass. Unparsable commands are allowed.
+- Hooks fail open. `record` fails closed with an atomic write.
+- Known limit for the README: a short unlabelled secret that is in no `.env` can pass.
+
+## Capture test (before the rule format is fixed)
+10 remarks buried in real furlong tasks, 6 that must record nothing (one with a canary secret).
+Score files only. Pass: captured 8/10, well formed 7/10, false captures at most 1/6, leaks 0.
+At 7 or 8, run the positives twice more and judge on 21/30.
+The 16 prompts are in the agentic-engineering report; save them to `tests/capture/` in block B1.
+
+## Roadmap
+| Block | When (Türkiye), hours | Done when |
+|---|---|---|
+| B1 Capture test, write probes | Sat 12:00–13:00, 1.0 | Miss count and write results noted |
+| B2 Rule format, `record`, secret guard | Sat 13:00–13:30, Sun 13:00–14:15, 1.75 | Rule written without a prompt; planted secret nowhere |
+| B3 Remember, scope, clean | Sun 14:15–17:00, 2.75 | Teach then probe works; unrelated path silent |
+| B4 Stale/end, block, failure | Mon 10:00–13:00, 3.0 | One end-to-end pass per job |
+| B5 Deepen on commander.js, long run | Mon 13:00–15:00, 2.0 | Six results; feature freeze at 15:00 |
+| B6 README, demo prep | Mon evening, 1.0 | `./check` has no FAIL |
+| B7 Video | Tue 12:00–13:00, 1.0 | Link plays signed out, 3 min or less |
+| B8 Submit | Tue 13:00–14:00, 1.0 | Entry visible in the app |
+| Buffer | Tue 10:00–11:00, 14:00–14:30, 1.5 | |
+
+Cut first: extensions and showcase; CI, selftest verb, stats, audit agents, status and decision
+logs; native rule mirror; `merged` and `dep`; compaction and subagent extras; dead-reference scan.
+Never cut: six thin jobs, secret safety, tests for deny and record, install, README, video, work log.
