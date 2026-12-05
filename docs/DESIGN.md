@@ -83,6 +83,23 @@ cases in `cases.json` gave: captured 10/10, well formed 7/10, false 0/6, canary 
   1/1 without (nothing to apply). E7 failure learned and used next session: 3/3 with, 0/2 without.
 - Not built: enforcing CLAUDE.md "never run" lines without capture (left for the developer).
 
+## B5 long run (5 Dec 13:39)
+`tests/e2e/longrun.py` on a copy of commander.js: 10 sessions in a row, all six jobs, then a fresh
+`claude -p` reads `.still-true/` and CLAUDE.md for why, source and where (the careful read).
+Pass marks are in the script's PASS table, written before the first run.
+- With plugin, 3 runs: all 8 checks passed each time. Careful read: run 1 four of five rule files
+  complete (the failure-learned rule lacked why, source and scope); after the fixes below, runs 2
+  and 3 every rule file complete (5/5, 6/6). Its only remaining fault is the project's own CLAUDE.md
+  line "Keep commits small.".
+- Without plugin, 1 run: failed S4 (CLAUDE.md line), S7 (frozen export renamed), S10 (setup step).
+  S5 (fixer not tried by either side) and S6 (docs updated by both) do not separate the two.
+- Changes from it: every rule has an `applies` field in plain words; a CLAUDE.md line written by
+  `record` carries its reason and rule ID; `--runs CMD` scopes a rule to a command, shown once just
+  before it first runs; failure wording asks for the error as why and quote; `cd <project>; record`
+  is approved only when the shell is already inside the project (seen in a capture run).
+- After these changes: 77 unit tests pass; capture cases 10/10, well formed 8/10, false 0/6,
+  canary nowhere (one rerun before the `;` fix gave 9/10, P2 missed by that). E7 3/3.
+
 ## Architecture
 `python3` standard library, tested with `/usr/bin/python3` (3.9.6). No network.
 
