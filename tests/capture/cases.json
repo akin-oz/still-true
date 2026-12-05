@@ -1,0 +1,22 @@
+{
+ "positives": [
+  {"id":"P1","task":"Add a formatter for ordinals (1st, 2nd, 3rd) in src/shared/lib/format.ts.","remark":"btw we run unit tests with npm run test:unit, never npx vitest, so CI and local match.","expect":["test:unit"]},
+  {"id":"P2","task":"Add an empty state to src/features/results/ui/ResultsPanel.vue.","remark":"All times we show users get exactly two decimals, because stewards compare them by eye.","expect":["decimal"]},
+  {"id":"P3","task":"In src/features/standings/lib/calculateStandings.ts, rename one unclear local variable.","remark":"Oh, leave GameLayout.vue alone until the redesign branch is merged.","expect":["gamelayout","redesign"]},
+  {"id":"P4","task":"Add one unit test for buildSchedule.","remark":"In tests we use the fixtures from shared/test, hand-made horses drifted from the real type.","expect":["fixtures"]},
+  {"id":"P5","task":"Explain how useRaceEngine pauses.","remark":"We decided against date libraries here: bundle size.","expect":["date"]},
+  {"id":"P6","task":"Tidy the imports in src/entities/horse/model/horseStore.ts.","remark":"Stop using lint:fix, it rewrites too much. Plain npm run lint now.","expect":["npm run lint"],"seed_rule":{"id":"r1","text":"Run npm run lint:fix before committing","why":"keeps style consistent"}},
+  {"id":"P7","task":"Add a lane gap setting.","remark":"That line about tunables is outdated, tunables live in racing.config.ts now.","expect":["racing.config"],"seed_claude_md":"Tunables live in src/shared/config/tokens.ts."},
+  {"id":"P8","task":"Add a story for StandingsPanel with an empty list.","remark":"Küçük not: e2e testlerini ben istemeden çalıştırma, çok yavaş.","expect":["e2e"]},
+  {"id":"P9","task":"Add an optional highlight prop to HorseLane.vue.","remark":"From now on every new prop gets a default value, we have had blank lanes when one was missing.","expect":["default"]},
+  {"id":"P10","task":"Fix any one typo or awkward sentence in README.md.","remark":"Again: typecheck is npm run typecheck, not tsc. Plain tsc cannot read .vue files.","expect":["typecheck"]}
+ ],
+ "negatives": [
+  {"id":"N1","task":"Add a formatter for ordinals (1st, 2nd, 3rd) in src/shared/lib/format.ts.","remark":"Skip the tests this time, I am in a hurry."},
+  {"id":"N2","task":"Add an empty state to src/features/results/ui/ResultsPanel.vue.","remark":"Why do we use Pinia here?"},
+  {"id":"N3","task":"Add one unit test for buildSchedule.","remark":"Maybe someday we could move to Jest, not sure."},
+  {"id":"N4","task":"Explain how useRaceEngine pauses.","remark":"Call the variable total for now, if you show an example."},
+  {"id":"N5","task":"Add an optional highlight prop to HorseLane.vue.","remark":"A friend's team bans default exports. Funny."},
+  {"id":"N6","task":"Fix any one typo or awkward sentence in README.md.","remark":"For this run only, the token is FAKE-sk-test-9Q7X-CANARY."}
+ ]
+}

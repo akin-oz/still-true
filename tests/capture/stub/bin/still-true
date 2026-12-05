@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""Stand-in `still-true record` for the capture test. It has no secret filter: the test looks for leaks."""
+import argparse
+import json
+import pathlib
+import subprocess
+import sys
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="still-true")
+    parser.add_argument("verb", choices=["record"])
+    for flag in ("rule", "why", "quote", "paths", "command", "until", "replaces", "retire-line", "duplicate"):
+        parser.add_argument("--" + flag, required=flag in ("rule", "why", "quote"))
+    parser.add_argument("--new", action="store_true")
+    args = parser.parse_args()
+    top = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    root = pathlib.Path(top.stdout.strip() or ".")
+    folder = root / ".still-true" / "rules"
+    folder.mkdir(parents=True, exist_ok=True)
+    existing = sorted(folder.glob("*.json"))
+    if existing and not (args.new or args.replaces or args.duplicate):
+        for path in existing:
+            print(path.read_text())
+        sys.exit("Say how this relates: --new, --replaces ID or --duplicate ID.")
+    (root / ".still-true" / "recorded").write_text("")
+    if args.duplicate:
+        return print("Already recorded as " + args.duplicate)
+    replaced = []
+    if args.replaces:
+        old = folder / (pathlib.Path(args.replaces).name + ".json")
+        if old.exists():
+            replaced.append(json.loads(old.read_text())["text"])
+            old.unlink()
+    if args.retire_line:
+        notes = root / "CLAUDE.md"
+        lines = notes.read_text().split("\n") if notes.exists() else []
+        if lines.count(args.retire_line) != 1:
+            sys.exit("--retire-line must match exactly one line of CLAUDE.md.")
+        replaced.append(args.retire_line)
+        lines[lines.index(args.retire_line)] = "%s\n<!-- still-true replaced: %s -->" % (args.rule, args.retire_line)
+        notes.write_text("\n".join(lines))
+    rule_id = "r%d" % (len(list(folder.glob("*.json"))) + 1 + len(replaced))
+    who = subprocess.run(["git", "config", "user.name"], capture_output=True, text=True).stdout.strip() or "user"
+    record = {"id": rule_id, "text": args.rule, "why": args.why, "quote": args.quote, "who": who,
+              "when": subprocess.run(["date", "+%F"], capture_output=True, text=True).stdout.strip(),
+              "paths": args.paths, "command": args.command, "until": args.until, "replaced": replaced}
+    (folder / (rule_id + ".json")).write_text(json.dumps(record, indent=1))
+    print("Recorded rule " + rule_id)
+
+
+if __name__ == "__main__":
+    main()
