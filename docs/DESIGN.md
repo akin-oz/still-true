@@ -525,8 +525,9 @@ Checks:
   2 multi-line commands were unreadable before (so nothing in them was blocked or tied to a file
   rule) and are read now. No command lost a deny; the rules-folder guard gave the same answer on all.
 - 1,128 generated heredoc commands (47 owners, 4 delimiter forms, 6 bodies): the denies that went
-  away are the data cases above. Four owners that do run the body were found this way and fixed
-  (`sudo -u x bash`, `ksh` and `fish`, `su`, `source /dev/stdin`).
+  away are the data cases above. Owners that do run the body and were no longer read were found by
+  a hand probe (`sudo -u x bash`) and by this comparison (`ksh`, `fish`, `su`, `source /dev/stdin`),
+  and fixed before the commit.
 Not run: any Claude session, capture or end-to-end run.
 
 Still not caught, named in the README: a body run by another program (`python3 - <<EOF`), a
