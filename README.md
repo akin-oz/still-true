@@ -221,6 +221,8 @@ hand-started hook of the installed copy were checked), Windows, and projects wit
 - The command a rule says to use instead always runs when a command starts with it, in any spelling
   of the same command: `uv run --frozen pytest` for "use `uv run pytest`", `pnpm build` for "use
   `pnpm run build`". The tool must be the one named: `yarn build` is not `pnpm run build`.
+  When the banned command itself starts with the replacement ("never `git push --force`, use
+  `git push`"), the banned command is still denied.
 - The body of a heredoc is read as data: nothing in it is blocked, named as a file or kept. Two
   cases are read as commands, because the shell runs them: a body fed to a shell (`bash <<EOF`,
   `cat <<EOF | sh`, `su`, `sudo -i`, `source /dev/stdin`), and `$( )` in a body whose delimiter is

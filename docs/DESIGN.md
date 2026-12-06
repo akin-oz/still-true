@@ -675,6 +675,13 @@ What the developer asked for, each as a test first in `tests/test_forms.py`.
 - Not done, outside this block's list: `corepack`, `watch`, `npm i` as `npm install`, `git push -f`
   as `--force`, prose in `--use`.
 
+### Added after the report (6 Dec 18:30), on the developer's "Fix it first"
+A replacement that is the start of the banned command ("never `git push --force`, use `git push`")
+let the banned command through, before this block too. Now a command that starts with the
+replacement is still denied when it is the banned command as typed and the replacement alone is
+not. A replacement the ban covers as well ("never `docker compose up`, use `docker compose up -d`")
+still runs. Tests first: 7 cases failed. 255 unit tests pass.
+
 ## Architecture
 `python3` standard library, tested with `/usr/bin/python3` (3.9.6). No network.
 

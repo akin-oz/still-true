@@ -143,6 +143,28 @@ class TheReplacementInItsOtherSpellings(unittest.TestCase):
         self.assertTrue(block.matches(ban, "npx vitest", use))
         self.assertTrue(block.matches(ban, "npx vitest --watch", use))
 
+    def test_a_replacement_that_is_the_start_of_the_banned_command(self):
+        # "Never `git push --force`, use `git push`": the banned command starts with the replacement too.
+        ban, use = [["git", "push", "--force"]], "git push"
+        for command in ("git push --force", "git push origin main --force", "git push --force origin main",
+                        "sudo git push --force", "sh -c 'git push --force'", "git push && git push --force"):
+            with self.subTest(command):
+                self.assertTrue(block.matches(ban, command, use))
+        for command in ("git push", "git push origin main", "git push --force-with-lease", "git push -u origin x"):
+            with self.subTest(command):
+                self.assertFalse(block.matches(ban, command, use))
+        self.assertTrue(block.matches([["git", "commit", "--no-verify"]], "git commit --no-verify -m x", "git commit"))
+        self.assertFalse(block.matches([["git", "commit", "--no-verify"]], "git commit -m x", "git commit"))
+        self.assertTrue(block.matches([["git", "push", "origin", "main"]], "git push origin main", "git push"))
+        self.assertFalse(block.matches([["git", "push", "origin", "main"]], "git push origin dev", "git push"))
+
+    def test_a_replacement_that_the_ban_also_covers_still_runs(self):
+        # The replacement is itself a form of the banned command: it runs, as the person said.
+        self.assertFalse(block.matches([["docker", "compose", "up"]], "docker compose up -d web", "docker compose up -d"))
+        self.assertTrue(block.matches([["docker", "compose", "up"]], "docker compose up", "docker compose up -d"))
+        self.assertFalse(block.matches([["npm"]], "npm ci", "npm ci"))
+        self.assertTrue(block.matches([["npm"]], "npm install", "npm ci"))
+
     def test_a_lookalike_is_not_the_replacement(self):
         ban, use = [["npm", "run", "lint:fix"]], "npm run lint"
         self.assertTrue(block.matches(ban, "npm run lint:fix", use))

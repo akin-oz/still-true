@@ -581,7 +581,10 @@ def matches(banned_list, command, instead=""):
     """True when any banned command runs. An unreadable command is allowed.
     `instead` is the command the rule says to use: a command that starts with it, in any spelling of the
     same command (`_spelled`), is let through even when it wraps the banned one (`uv run X` for a ban on X).
-    That holds one level down too: inside `sh -c`, `eval`, `xargs` and `find -exec`."""
+    That holds one level down too: inside `sh -c`, `eval`, `xargs` and `find -exec`.
+    One exception: when the banned command itself starts with the replacement ("never `git push --force`,
+    use `git push`"), a command that is the banned one as typed is not let through. A replacement that
+    the ban covers as well ("never `docker compose up`, use `docker compose up -d`") still runs."""
     try:
         segments = _segments(command)
     except ValueError:
@@ -590,9 +593,13 @@ def matches(banned_list, command, instead=""):
         allowed = _spelled(shlex.split(instead)) if instead else []
     except ValueError:
         allowed = []
+    # The bans the replacement does not fall under by itself: only these can be hidden behind it.
+    stricter = [banned for banned in banned_list if banned and allowed and not _runs(banned, allowed)]
 
     def is_the_replacement(tokens):
-        return bool(allowed) and _spelled(tokens)[:len(allowed)] == allowed
+        spelled = _spelled(tokens) if allowed else []
+        return (bool(allowed) and spelled[:len(allowed)] == allowed
+                and not any(_runs(banned, spelled) for banned in stricter))
 
     for segment in segments:
         try:
