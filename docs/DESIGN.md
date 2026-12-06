@@ -449,6 +449,29 @@ guard, and a rerun of all of `tests/capture/cases.json` if the capture wording o
 changes. As after earlier versions, the main session checks the install from GitHub once 1.5.0
 is pushed.
 
+## Block 1, N2: the session-start text has one size limit (6 Dec 16:29)
+Before: 4,000 characters for rules and block lines, then up to 10 notices and any number of
+unreadable-file lines of any length. 100 rules for everywhere plus 20 stale rules with long texts
+gave 13,057 characters (unit test, before the fix), over Claude Code's 10,000-character cap.
+
+Now the contract and everything after it stay under 9,000 characters (`START_LIMIT` in
+`solution/hooks/hook.py`). The same case gives 7,863.
+- The contract is never cut. Rules are cut whole, never shortened.
+- Room is given in this order: blocked commands (up to 1,500 characters), rules that stopped
+  applying (up to 2,000 and at most 10), unreadable rule files (up to 500), then rules for
+  everywhere get all that is left. Inside each group the newest rule goes first, by its `when` date.
+- Why this order: a rule for everywhere is delivered only here, so it gets the most room; the other
+  three groups get a fixed share first so that a long rule list cannot push them out. Newest first
+  because the newer rule is the one more likely to still hold.
+- Each cut is one line with the number left out, ending "`still-true list` shows them all".
+- A line too long for the room left is skipped and the shorter ones after it are still tried, so
+  one very long hand-written rule does not hide the others.
+- The order of the text itself is unchanged: rules, blocked commands, the count of scoped rules,
+  unreadable files, notices.
+
+Tests: `tests/test_start_size.py`, 9 cases; 7 failed before the fix. Not run: any Claude session.
+Not covered: the text a hook gives when a file or a prompt brings many rules at once has no limit.
+
 ## Architecture
 `python3` standard library, tested with `/usr/bin/python3` (3.9.6). No network.
 

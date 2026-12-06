@@ -50,14 +50,18 @@ def project(data):
 TAMPER = {"permissionDecision": "deny", "permissionDecisionReason": (
     "still-true: rule files change only through `still-true record` (with --replaces ID to change a rule) or "
     "`still-true retire ID --why '...'` when the person drops a rule. The person can also edit them by hand.")}
-START_BUDGET = 4000
+# Claude Code cuts hook context at 10,000 characters and then shows Claude a 2,000-character preview, which is
+# the contract and almost no rule. So the whole session-start text stays under START_LIMIT.
+START_LIMIT = 9000
+TAIL = 700                                              # kept free for the "N more ..." lines
+BLOCK_SHARE, NOTICE_SHARE, BROKEN_SHARE = 1500, 2000, 500
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 
 
-def live(root):
+def live(root, order=None):
     """Rules that apply now, unreadable file names, and notices for rules that stopped applying."""
     found, broken = rules.load(root)
-    applying, notices = state.split(found, root)
+    applying, notices = state.split(order(found) if order else found, root)
     return applying, broken, notices
 
 
@@ -115,42 +119,69 @@ def shell_file_rules(data, root, command, found):
     return {"additionalContext": said}
 
 
+def newest_first(found):
+    return sorted(found, key=lambda rule: str(rule.get("when") or ""), reverse=True)
+
+
+def fit(lines, room):
+    """The lines that fit into `room` characters, in the order given, how many did not, and the room used.
+    A line that is too long is left out and the shorter ones after it are still tried."""
+    kept, used = [], 0
+    for line in lines:
+        if used + len(line) + 1 <= room:
+            kept.append(line)
+            used += len(line) + 1
+    return kept, len(lines) - len(kept), used
+
+
 def start_text(found, broken, notices=()):
-    unscoped = [rule for rule in found if scope.is_unscoped(rule)]
-    lines, used = [], 0
-    for rule in unscoped:
-        said = rules.describe(rule)
-        if used + len(said) > START_BUDGET:
-            lines.append("still-true: %d more rules for everywhere did not fit here; `still-true list` shows them."
-                         % (len(unscoped) - len(lines)))
-            break
-        lines.append(said)
-        used += len(said) + 1
+    """The lines after the contract. Contract and lines together stay under START_LIMIT, whatever the rule
+    store holds: rules are cut, never the contract, and each cut says how many and where to see them all.
+    Blocked commands, notices and unreadable files get room first, each up to its share, so that none of
+    them is pushed out by a long list of rules. Rules for everywhere get all that is left, newest first."""
+    room = START_LIMIT - len(CONTRACT) - TAIL
     # A block is named here too, so that Claude knows it even when a command is written in a form the
     # matcher cannot read. One short line each.
-    blocks = [rule for rule in found if rule.get("mode") == "block" and (rule.get("scope") or {}).get("commands")]
-    for at, rule in enumerate(blocks):
+    blocks = newest_first(rule for rule in found
+                          if rule.get("mode") == "block" and (rule.get("scope") or {}).get("commands"))
+    block_lines = []
+    for rule in blocks:
         said = "still-true rule %s blocks %s: %s." % (
             rule["id"], ", ".join("`%s`" % " ".join(c) for c in rule["scope"]["commands"]),
             str(rule.get("text") or "").rstrip("."))
         if rule.get("use"):
             said += " Use instead: %s." % rule["use"]
-        if used + len(said) > START_BUDGET:
-            lines.append("still-true: %d more commands are blocked; `still-true list` shows them."
-                         % (len(blocks) - at))
-            break
-        lines.append(said)
-        used += len(said) + 1
+        block_lines.append(said)
+    block_lines, more_blocks, used = fit(block_lines, min(BLOCK_SHARE, room))
+    room -= used
+    notices = list(notices)
+    notice_lines, _, used = fit(notices[:10], min(NOTICE_SHARE, room))
+    room -= used
+    broken_lines, more_broken, used = fit(
+        ["still-true: rule file %s could not be read, so it is not applied." % name for name in broken],
+        min(BROKEN_SHARE, room))
+    room -= used
+    unscoped = newest_first(rule for rule in found if scope.is_unscoped(rule))
+    lines, more_rules, _ = fit([rules.describe(rule) for rule in unscoped], room)
+    if more_rules:
+        lines.append("still-true: %d more rules for everywhere did not fit here; `still-true list` shows them all."
+                     % more_rules)
+    lines += block_lines
+    if more_blocks:
+        lines.append("still-true: %d more commands are blocked; `still-true list` shows them all." % more_blocks)
     rest = len(found) - len(unscoped) - len(blocks)
     if rest:
         lines.append("still-true: %d more rules apply only to some files or tasks; each is shown when it applies. "
-                     "`still-true list` shows all." % rest)
-    lines += ["still-true: rule file %s could not be read, so it is not applied." % name for name in broken]
-    notices = list(notices)
-    if len(notices) > 10:
-        notices = notices[:10] + ["still-true: %d more rules stopped applying; `still-true list` shows all rules."
-                                  % (len(notices) - 10)]
-    return lines + notices
+                     "`still-true list` shows them all." % rest)
+    lines += broken_lines
+    if more_broken:
+        lines.append("still-true: %d more rule files could not be read, so they are not applied; "
+                     "`still-true list` shows them all." % more_broken)
+    lines += notice_lines
+    if len(notices) > len(notice_lines):
+        lines.append("still-true: %d more rules stopped applying and are not applied; `still-true list` shows them all."
+                     % (len(notices) - len(notice_lines)))
+    return lines
 
 
 def denied(command, found):
@@ -313,7 +344,7 @@ def respond(data):
         return notes_edit(data, root) or file_rules(data, root, found)
     if event == "SessionStart":
         for_agent(data).forget_session()
-        found, broken, notices = live(root)
+        found, broken, notices = live(root, newest_first)
         return {"additionalContext": "\n".join([CONTRACT] + start_text(found, broken, notices))}
     if event in ("PostToolUse", "PostToolUseFailure"):
         return learned(data)
