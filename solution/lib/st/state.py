@@ -3,6 +3,7 @@ import datetime
 import json
 import os
 import pathlib
+import re
 import subprocess
 
 LIVE, STALE, ENDED, UNKNOWN = "live", "stale", "ended", "unknown"
@@ -74,6 +75,8 @@ def holds(condition, root, walked=None):
         return has_script(root, value, walked)
     if kind == "path":
         return _file(root, value).exists()
+    if kind == "any-path":
+        return any(_file(root, one).exists() for one in value)
     if kind == "absent":
         return not _file(root, value).exists()
     if kind == "contains":
@@ -133,7 +136,41 @@ def of(rule, root, walked=None):
 
 def _say(condition):
     (kind, value), = condition.items()
-    return "%s %s" % (kind, value)
+    return "%s %s" % (kind, ", ".join(value) if isinstance(value, list) else value)
+
+
+WILD = re.compile(r"[*?\[{]")
+
+
+def _anchor(pattern):
+    """The part of a path pattern before its first wildcard, as a folder or file: `src/api` for
+    `src/api/**`, `docs` for `docs/*.md`, nothing for `**/x.ts`."""
+    parts = []
+    for part in pattern.strip("/").split("/"):
+        if WILD.search(part):
+            break
+        parts.append(part)
+    return "/".join(part for part in parts if part not in ("", "."))
+
+
+def from_paths(paths, root):
+    """The check a rule for files gets when it is recorded: the place it is tied to must still be there.
+    Only when every pattern has a fixed start and at least one of those places exists now, so a rule about
+    a folder that is still to be made, or about files anywhere, is never dropped for it. With several
+    places the rule holds while any one of them is left."""
+    anchors = []
+    for pattern in paths:
+        anchor = _anchor(pattern)
+        if not anchor:
+            return []
+        if anchor not in anchors:
+            anchors.append(anchor)
+    try:
+        if not any(_file(root, anchor).exists() for anchor in anchors):
+            return []
+    except (OSError, ValueError, CannotTell):
+        return []
+    return [{"path": anchors[0]}] if len(anchors) == 1 else [{"any-path": anchors}]
 
 
 def split(rules, root):

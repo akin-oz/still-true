@@ -227,7 +227,9 @@ def record(root, args):
             raise Refused("A rule written into CLAUDE.md cannot start an import or a comment.")
 
     checks = parse_conditions(args.check)
-    checks += [condition for condition in state.implied(banned, root) if condition not in checks]
+    # What the rule is tied to must still be there: the script it blocks or is about, the place its files are in.
+    derived = state.implied(banned + runs, root) + state.from_paths(_split(args.paths), root)
+    checks += [condition for condition in derived if condition not in checks]
     # Unreadable files keep their names too, so they are never written over.
     rule_id = _slug(args.rule, set(by_id) | {path.stem for path in (root / FOLDER).glob("*.json")})
     rule = {

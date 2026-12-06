@@ -126,7 +126,22 @@ def start_text(found, broken, notices=()):
             break
         lines.append(said)
         used += len(said) + 1
-    rest = len(found) - len(unscoped)
+    # A block is named here too, so that Claude knows it even when a command is written in a form the
+    # matcher cannot read. One short line each.
+    blocks = [rule for rule in found if rule.get("mode") == "block" and (rule.get("scope") or {}).get("commands")]
+    for at, rule in enumerate(blocks):
+        said = "still-true rule %s blocks %s: %s." % (
+            rule["id"], ", ".join("`%s`" % " ".join(c) for c in rule["scope"]["commands"]),
+            str(rule.get("text") or "").rstrip("."))
+        if rule.get("use"):
+            said += " Use instead: %s." % rule["use"]
+        if used + len(said) > START_BUDGET:
+            lines.append("still-true: %d more commands are blocked; `still-true list` shows them."
+                         % (len(blocks) - at))
+            break
+        lines.append(said)
+        used += len(said) + 1
+    rest = len(found) - len(unscoped) - len(blocks)
     if rest:
         lines.append("still-true: %d more rules apply only to some files or tasks; each is shown when it applies. "
                      "`still-true list` shows all." % rest)

@@ -5,6 +5,19 @@ import shlex
 
 SEPARATORS = re.compile(r"&&|\|\||[;|&\n()]")
 WRAPPERS = {"time", "nice", "nohup", "sudo", "command", "exec", "builtin"}
+# Words the shell puts in front of a command that still runs: `then X`, `do X`, `! X`, `{ X`.
+KEYWORDS = {"if", "then", "else", "elif", "while", "until", "do", "!", "{"}
+TIMEOUTS = {"timeout", "gtimeout"}
+TIMEOUT_VALUED = {"-s", "--signal", "-k", "--kill-after"}
+# After pnpm, yarn or bun these are the tool's own subcommands, not a script of the project.
+BUILT_IN = {"install", "i", "add", "remove", "rm", "uninstall", "un", "update", "up", "upgrade", "link", "unlink",
+            "exec", "dlx", "x", "init", "create", "publish", "pack", "audit", "outdated", "list", "ls", "why",
+            "store", "cache", "config", "set", "get", "env", "rebuild", "prune", "dedupe", "import", "patch",
+            "setup", "login", "logout", "whoami", "root", "bin", "info", "view", "version", "help", "pm",
+            "workspace", "workspaces", "global", "repl"}
+BUN_ONLY = {"test", "build"}
+NPM_SCRIPT_WORDS = {"test": "test", "t": "test", "tst": "test", "start": "start", "stop": "stop",
+                    "restart": "restart"}
 SHELLS = {"sh", "bash", "zsh", "dash"}
 RUNNERS = {"npm", "pnpm", "yarn", "bun"}
 ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
@@ -74,14 +87,12 @@ def _strip_runner(tokens):
     return None
 
 
-def _unwrap(tokens, depth=0):
-    """Yield the token lists that really run, after env, wrappers, runners and `sh -c`."""
+def _peel(tokens):
+    """Take off what stands in front of a command without changing which command runs: shell keywords,
+    `VAR=x`, `env`, `time` and the like, and `timeout 60`. Runners such as `uv run` are left on."""
     while tokens:
         head = tokens[0]
-        inner = _strip_runner(tokens)
-        if inner:
-            tokens = inner
-        elif ASSIGNMENT.match(head):
+        if ASSIGNMENT.match(head) or head in KEYWORDS:
             tokens = tokens[1:]
         elif head == "env":
             tokens = tokens[1:]
@@ -91,8 +102,24 @@ def _unwrap(tokens, depth=0):
             tokens = tokens[1:]
             while tokens and tokens[0].startswith("-"):
                 tokens = tokens[1:]
+        elif head.rsplit("/", 1)[-1] in TIMEOUTS:
+            tokens = tokens[1:]
+            while tokens and tokens[0].startswith("-"):
+                tokens = tokens[2:] if tokens[0] in TIMEOUT_VALUED else tokens[1:]
+            tokens = tokens[1:]  # the duration
         else:
             break
+    return tokens
+
+
+def _unwrap(tokens, depth=0):
+    """Yield the token lists that really run, after env, wrappers, runners and `sh -c`."""
+    while tokens:
+        tokens = _peel(tokens)
+        inner = _strip_runner(tokens) if tokens else None
+        if not inner:
+            break
+        tokens = inner
     if not tokens:
         return
     if tokens[0].rsplit("/", 1)[-1] in SHELLS and depth < 3:
@@ -111,8 +138,16 @@ def _normal(tokens):
         while len(rest) >= 2 and rest[0] in ("-C", "-c", "--git-dir", "--work-tree"):
             rest = rest[2:]
         return out + rest
-    if tokens[0] in RUNNERS and len(tokens) >= 3 and tokens[1] in ("run", "run-script"):
-        return ["npm", "run"] + tokens[2:]
+    if tokens[0] in RUNNERS:
+        # One spelling for "run the project's script X", whichever tool and form: `pnpm run X`, `yarn X`, `npm test`.
+        rest = _skip_options(tokens[1:])
+        if len(rest) >= 2 and rest[0] in ("run", "run-script"):
+            return ["npm", "run"] + rest[1:]
+        if rest and tokens[0] == "npm" and rest[0] in NPM_SCRIPT_WORDS:
+            return ["npm", "run", NPM_SCRIPT_WORDS[rest[0]]] + rest[1:]
+        if (rest and tokens[0] != "npm" and rest[0] not in BUILT_IN and rest[0] not in ("run", "run-script")
+                and not (tokens[0] == "bun" and rest[0] in BUN_ONLY)):
+            return ["npm", "run"] + rest
     return tokens
 
 
@@ -251,7 +286,7 @@ def matches(banned_list, command, instead=""):
         except ValueError:
             return False
     for segment in segments:
-        if allowed and _as_typed(segment)[:len(allowed)] == allowed:
+        if allowed and _peel(segment)[:len(allowed)] == allowed:
             continue
         if any(_runs(banned, run) for run in _unwrap(segment) for banned in banned_list if banned):
             return True
