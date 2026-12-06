@@ -209,10 +209,18 @@ def record(root, args):
         raise Refused("A rule with this text already exists.")
     banned = [command.split() for command in args.banned or [] if command.split()]
     runs = [command.split() for command in args.runs or [] if command.split()]
+    # After the secret check, so that a pattern can be named in the refusal.
+    paths = [scope.from_root(root, pattern) for pattern in scope.split_patterns(args.paths)]
+    for pattern in paths:
+        reason = scope.cannot_match(pattern)
+        if reason:
+            raise Refused("Not recorded: the path pattern %s cannot match a file of this project: %s. Nothing "
+                          "was written. Give each path from the project root; *, **, ? and {a,b} are read."
+                          % (pattern, reason))
     if args.source == "failure":
         # Only a person's correction blocks. What Claude learned from its own failure is shown before the command.
         runs, banned = runs + [c for c in banned if c not in runs], []
-    candidate = {"text": args.rule, "scope": {"commands": banned, "paths": _split(args.paths), "runs": runs}}
+    candidate = {"text": args.rule, "scope": {"commands": banned, "paths": paths, "runs": runs}}
     near = [rule for rule in scope.related(candidate, existing) if rule is not old]
     if args.new and near and not args.separate:
         raise Refused("Not recorded: these rules look related. If the new rule changes one, use --replaces ID; "
@@ -237,7 +245,7 @@ def record(root, args):
 
     checks = parse_conditions(args.check)
     # What the rule is tied to must still be there: the script it blocks or is about, the place its files are in.
-    derived = state.implied(banned + runs, root) + state.from_paths(_split(args.paths), root)
+    derived = state.implied(banned + runs, root) + state.from_paths(paths, root)
     checks += [condition for condition in derived if condition not in checks]
     # Unreadable files keep their names too, so they are never written over.
     rule_id = _slug(args.rule, set(by_id) | {path.stem for path in (root / FOLDER).glob("*.json")})
@@ -246,8 +254,8 @@ def record(root, args):
         "when": time.strftime("%Y-%m-%d"),
         "session": session,
         "source": args.source, "quote": args.quote,
-        "scope": {"commands": banned, "paths": _split(args.paths), "words": _split(args.words), "runs": runs},
-        "applies": applies({"commands": banned, "paths": _split(args.paths), "words": _split(args.words),
+        "scope": {"commands": banned, "paths": paths, "words": _split(args.words), "runs": runs},
+        "applies": applies({"commands": banned, "paths": paths, "words": _split(args.words),
                             "runs": runs}),
         "mode": "block" if banned else "tell",
         "use": args.use or "",

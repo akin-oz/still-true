@@ -682,6 +682,42 @@ replacement is still denied when it is the banned command as typed and the repla
 not. A replacement the ban covers as well ("never `docker compose up`, use `docker compose up -d`")
 still runs. Tests first: 7 cases failed. 255 unit tests pass.
 
+## Block 5, N6: path scope (6 Dec 18:38)
+`record` could print "Recorded" for a rule that was then never delivered. What changed, tests first
+in `tests/test_path_scope.py` (36 cases failed before the code changed):
+
+- **Brace globs.** `--paths` is split at commas outside braces, and `{a,b}` is matched as either, one
+  level deep, several pairs allowed. Before, `src/{api,web}/**` became the two patterns `src/{api`
+  and `web}/**`, which match nothing. The stale check of such a rule names each folder.
+- **Dot files.** The matcher took every leading `.` and `/` off a pattern and a path, so `.env` was
+  read as `env`: it matched a file named `env` and missed `apps/web/.env`. Now only `./` and `/` in
+  front are taken off. A rule on a file name without a folder is tied to no place when recorded,
+  since it matches in every folder; a root folder given by its name (`docs`) still is.
+- **Shell commands.** A glob stands for the files it matches now. A folder stands for the files below
+  it when the command could change them. `pushd` is followed like `cd`, and `popd` goes back.
+  `x>>file` was already read since Block 2; it has a test now.
+- **A pattern that cannot match.** `record` refuses it, says which pattern and why, and writes
+  nothing: `~`, `..`, a backslash, a leading `!`, the whole project (`.`), braces that do not pair up
+  or sit inside each other. A full path inside the project is kept as the path from the project root.
+  The check runs after the secret check, so a refusal can name the pattern.
+
+Choices made here, each the narrower one, because a rule delivered where it does not belong costs
+context on every task:
+- A folder brings the rules below it only for a command that could change files. `ls docs` and
+  `grep -rn x src` bring what they brought before: the rules for the folder itself.
+- The project root never brings every rule (`npx eslint .`).
+- Brackets stay part of the name (`app/[id]/page.tsx`), so `[a-z]` is not a character class.
+- A pattern that starts with `/` is read from the project root, as before.
+
+Checked: old matcher against new with 35 patterns on 157 paths: 3 answers changed (`.env` now
+matches `apps/web/.env`; `.env` no longer matches `env`; `.github/**` no longer matches `github/x`).
+The list of files named in 2,897 saved Bash commands is the same before and after. The hook took
+about 35 ms longer on a folder of 6,000 files (it stops at 2,000). 275 unit tests pass (255 before).
+
+Not run: any Claude session, capture or end-to-end run. `record` changed (one new refusal), and
+`CLAUDE.md` asks for a rerun of `tests/capture/cases.json` after that: by the block method it waits
+for the frozen version. Not done: R8's "double stop", which is not in this block's list.
+
 ## Architecture
 `python3` standard library, tested with `/usr/bin/python3` (3.9.6). No network.
 

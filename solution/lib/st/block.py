@@ -539,17 +539,25 @@ def _changes_files(run):
 
 def files_named(command):
     """Each word of a shell command that could be a file, as (path, could the command change it).
-    Paths are as written, joined to any `cd` earlier in the same command. An unreadable command names nothing."""
+    Paths are as written, joined to any `cd` or `pushd` earlier in the same command; `popd` goes back.
+    An unreadable command names nothing."""
     try:
         runs = [run for segment in _segments(command) for run in _unwrap(segment)]
     except ValueError:
         return []
-    named, folder = [], ""
+    named, folder, left = [], "", []
     for run in runs:
         if not run or run[0] == "still-true":
             continue
         if run[0] == "cd":
             folder = posixpath.join(folder, run[1]) if len(run) > 1 else folder
+            continue
+        if run[0] == "pushd":
+            left.append(folder)
+            folder = posixpath.join(folder, run[1]) if len(run) > 1 and run[1][:1] not in "+-" else folder
+            continue
+        if run[0] == "popd":
+            folder = left.pop() if left else folder
             continue
         changes, target = _changes_files(run), False
         for token in run[1:]:

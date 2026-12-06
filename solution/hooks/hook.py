@@ -90,7 +90,9 @@ def file_rules(data, root, found):
 
 def shell_file_rules(data, root, command, found):
     """A rule for files also reaches a shell command that names one of them: a command that could
-    change the file is stopped once with the rule, a command that only reads gets it as context."""
+    change the file is stopped once with the rule, a command that only reads gets it as context.
+    A glob names the files it stands for now. A folder names the files below it, for a command that
+    could change them; the project root itself never does."""
     scoped = [rule for rule in found if (rule.get("scope") or {}).get("paths")]
     if not scoped:
         return None
@@ -100,9 +102,14 @@ def shell_file_rules(data, root, command, found):
         path = scope.relative(root, full)
         if path is None or path.startswith(".still-true"):
             continue
-        rules_here = scope.for_path(scoped, path)
-        if not rules_here and os.path.isdir(full):
+        rules_here, folder = scope.for_path(scoped, path), os.path.isdir(full)
+        if not rules_here and folder:
             rules_here = scope.for_path(scoped, path + "/_")
+        if scope.WILD.search(path):
+            rules_here = rules_here + [rule for name in scope.expanded(root, path)
+                                       for rule in scope.for_path(scoped, name)]
+        elif folder and could_change and path != ".":
+            rules_here = rules_here + scope.below(scoped, root, path)
         for rule in rules_here:
             if rule not in hit:
                 hit.append(rule)

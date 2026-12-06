@@ -26,15 +26,142 @@ def _regex(pattern):
     return re.compile(out + r"\Z")
 
 
+def clean(text):
+    """A path or pattern without `./` or `/` in front and without `/` at the end. The dot that starts a
+    name stays: `.env` is not `env`."""
+    text = text.strip()
+    while text.startswith(("./", "/")):
+        text = text[2:] if text.startswith("./") else text[1:]
+    return text.rstrip("/")
+
+
+def braces(pattern):
+    """The patterns a brace pattern stands for: `src/{api,web}/**` is `src/api/**` and `src/web/**`.
+    Several pairs multiply. A `{` without its `}` is left as it is."""
+    start = pattern.find("{")
+    end = pattern.find("}", start)
+    if start == -1 or end == -1:
+        return [pattern]
+    return [one for choice in pattern[start + 1:end].split(",")
+            for one in braces(pattern[:start] + choice + pattern[end + 1:])]
+
+
+def split_patterns(value):
+    """The patterns of `--paths`: split at commas, but not at a comma inside braces."""
+    found, current, depth = [], "", 0
+    for char in value or "":
+        depth += {"{": 1, "}": -1}.get(char, 0)
+        if char == "," and depth <= 0:
+            found, current = found + [current], ""
+        else:
+            current += char
+    return [part.strip() for part in found + [current] if part.strip()]
+
+
+MOST = 64    # patterns one brace pattern may stand for
+
+
+def cannot_match(pattern):
+    """Why a path pattern can never match a file of the project, in words for the person, or "" when it
+    can. The matcher knows `*`, `**`, `?` and one level of `{a,b}`, on paths from the project root."""
+    text, depth = pattern.strip(), 0
+    if text.startswith("~"):
+        return "it starts at the home folder"
+    if text.startswith("!"):
+        return "a pattern cannot leave files out"
+    if "\\" in text:
+        return "it has a backslash; folders are written with /"
+    for char in text:
+        depth += {"{": 1, "}": -1}.get(char, 0)
+        if depth not in (0, 1):
+            break
+    if depth:
+        return "its braces do not pair up, or one pair is inside another"
+    if text.count("{") > 6 or len(braces(text)) > MOST:
+        return "its braces stand for more than %d patterns" % MOST
+    for one in braces(text):
+        if ".." in clean(one).split("/"):
+            return "it has `..`"
+        if clean(one) in ("", "."):
+            return "it names the whole project; leave --paths out for a rule that applies everywhere"
+    return ""
+
+
+def from_root(root, pattern):
+    """A pattern given as a full path inside the project, as the path from the project root."""
+    text, base = pattern.strip(), str(root).rstrip("/") + "/"
+    return text[len(base):] if text.startswith(base) else text
+
+
 def path_matches(pattern, path):
     """`pattern` is relative to the project root. A pattern without `/` matches a file name anywhere;
-    a folder matches everything below it."""
-    pattern, path = pattern.strip().lstrip("./").rstrip("/"), path.lstrip("./")
-    if not pattern:
-        return False
-    if "/" not in pattern and _regex(pattern).match(path.rsplit("/", 1)[-1]):
-        return True
-    return bool(_regex(pattern).match(path) or _regex(pattern + "/**").match(path))
+    a folder matches everything below it. `{a,b}` stands for either."""
+    path = clean(path)
+    for one in braces(clean(pattern)):
+        one = clean(one)
+        if not one:
+            continue
+        if "/" not in one and _regex(one).match(path.rsplit("/", 1)[-1]):
+            return True
+        if _regex(one).match(path) or _regex(one + "/**").match(path):
+            return True
+    return False
+
+
+WILD = re.compile(r"[*?{]")
+SKIPPED = {".git", "node_modules", ".still-true"}
+LOOK_AT = 2000    # files looked at below one folder, names only
+
+
+def fixed_start(pattern):
+    """The part of a pattern before its first wildcard: `src/api` for `src/api/**`, nothing for `**/x.ts`."""
+    parts = []
+    for part in clean(pattern).split("/"):
+        if WILD.search(part):
+            break
+        parts.append(part)
+    return "/".join(parts)
+
+
+def files_below(root, folder):
+    """Paths, from the project root, of the files below a folder of the project. Names only: no file is
+    opened. `.git`, `node_modules` and the rule store are passed over, links are not followed, and it
+    stops after LOOK_AT files."""
+    found, base = [], os.path.join(str(root), folder) if folder else str(root)
+    for here, folders, files in os.walk(base):
+        folders[:] = sorted(name for name in folders if name not in SKIPPED)
+        for name in sorted(files):
+            found.append(pathlib.Path(os.path.relpath(os.path.join(here, name), str(root))).as_posix())
+            if len(found) >= LOOK_AT:
+                return found
+    return found
+
+
+def expanded(root, glob):
+    """The files of the project a glob in a shell command stands for, as the shell would fill it in."""
+    patterns = [clean(one) for one in braces(glob)]
+    found = []
+    for start in sorted({fixed_start(one) if WILD.search(one) else one for one in patterns}):
+        full = os.path.join(str(root), start) if start else str(root)
+        files = files_below(root, start) if os.path.isdir(full) else [start] if os.path.isfile(full) else []
+        found += [name for name in files if name not in found
+                  and any(_regex(one).match(name) for one in patterns)]
+    return found
+
+
+def below(rules, root, folder):
+    """The rules for a file below a folder: a pattern that starts inside the folder, or one that matches
+    a file found there now."""
+    found, files = [], None
+    for rule in rules:
+        patterns = [clean(one) for pattern in _scope(rule).get("paths") or [] for one in braces(clean(pattern))]
+        if any((fixed_start(one) + "/").startswith(folder + "/") for one in patterns if fixed_start(one)):
+            found.append(rule)
+            continue
+        files = files_below(root, folder) if files is None else files
+        if any(path_matches(one, name) for one in patterns for name in files):
+            found.append(rule)
+    return found
 
 
 def relative(root, file_path):

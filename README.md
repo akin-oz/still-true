@@ -200,6 +200,17 @@ hand-started hook of the installed copy were checked), Windows, and projects wit
   as `git checkout -- .`.
 - A rule tied to a file arrives when the file is read, first edited, or named in a shell command, not
   when Claude only thinks about it. A script that changes the file without naming it is not seen.
+  - A path pattern is read from the project root with `*`, `**`, `?` and one level of `{a,b}`. A name
+    without a folder (`.env`, `*.md`) matches in every folder. `[` and `]` are part of the name.
+    `record` refuses a pattern it could never match (a `~`, `..`, a backslash, a leading `!`, braces
+    that do not pair up or sit inside each other) and says why, instead of "Recorded".
+  - In a shell command a glob (`rm docs/adr/*.md`) stands for the files that match it now. A folder
+    (`rm -rf docs`) stands for the files below it only when the command could change them; a command
+    that reads a folder gets the rules for the folder itself, not every rule below it, and the
+    project root (`.`) never brings them all. `cd` and `pushd` before the file are followed.
+  - To fill in a glob or look below a folder the plugin reads file names, never file contents: at
+    most 2,000 files per folder, without `.git` and `node_modules`. In a larger folder a rule whose
+    pattern has no fixed start (`.env`, `**/*.sql`) can be missed.
 - How a block on a command `X` is matched. Denied, besides `X` as typed: `X` behind `env`, `sudo`,
   `timeout` and the like, in `sh -c`, after `xargs`, in `find -exec`, in `eval "X"`, inside backticks,
   inside `$( )` (also in a double-quoted word), and a script run in another folder or package
@@ -235,8 +246,9 @@ hand-started hook of the installed copy were checked), Windows, and projects wit
 - A rule does not follow its files. When the folder it was recorded for is renamed, the rule goes stale
   and session start says so; it is not moved to the new name by itself. The check comes from the paths
   given when the rule was recorded, so a rule recorded before version 1.4.0, a rule for a folder that
-  did not exist yet, and a pattern with no fixed start (`**/x.ts`, `*.md`) get no such check. With
-  several places the rule stays live until all of them are gone.
+  did not exist yet, a pattern with no fixed start (`**/x.ts`, `*.md`) and a file name without a
+  folder (`.env`, which matches in every folder) get no such check. With several places, also from
+  one brace pattern, the rule stays live until all of them are gone.
 - `who` comes from git and `quote` is what Claude reports you said; the plugin cannot verify the quote.
 - If `python3` is missing or older than 3.9, nothing is recorded, shown or enforced: the plugin says so
   at session start and stays out of the way. Not handled: a machine without `sh` (Windows without Git

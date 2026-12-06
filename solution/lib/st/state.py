@@ -6,6 +6,8 @@ import pathlib
 import re
 import subprocess
 
+from st import scope
+
 LIVE, STALE, ENDED, UNKNOWN = "live", "stale", "ended", "unknown"
 
 
@@ -157,15 +159,19 @@ def from_paths(paths, root):
     """The check a rule for files gets when it is recorded: the place it is tied to must still be there.
     Only when every pattern has a fixed start and at least one of those places exists now, so a rule about
     a folder that is still to be made, or about files anywhere, is never dropped for it. With several
-    places the rule holds while any one of them is left."""
+    places, also from one brace pattern, the rule holds while any one of them is left."""
     anchors = []
-    for pattern in paths:
-        anchor = _anchor(pattern)
-        if not anchor:
-            return []
-        if anchor not in anchors:
-            anchors.append(anchor)
     try:
+        for pattern in (one for given in paths for one in scope.braces(given)):
+            anchor = _anchor(pattern)
+            if not anchor:
+                return []
+            # A name without a folder (`.env`, `README.md`) matches in any folder, so it is tied to no place,
+            # unless it is a folder of the project root (`docs`).
+            if "/" not in scope.clean(pattern) and not _file(root, anchor).is_dir():
+                return []
+            if anchor not in anchors:
+                anchors.append(anchor)
         if not any(_file(root, anchor).exists() for anchor in anchors):
             return []
     except (OSError, ValueError, CannotTell):
