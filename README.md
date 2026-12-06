@@ -168,7 +168,8 @@ claude-fable-5-2, Claude Code 2.1.337. The scripts use the `./try-plugin` flags 
 No run without the plugin in this pass. One run each: it shows nothing broke, not a rate.
 
 Not tested: any model but claude-fable-5-2 on the current version, an interactive session for the
-"ask" prompts, an install of 1.4.0 from GitHub, Windows, and projects without git.
+"ask" prompts, a model session on a copy of 1.4.0 installed from GitHub (the install itself and a
+hand-started hook of the installed copy were checked), Windows, and projects without git.
 
 ## What it does not do
 

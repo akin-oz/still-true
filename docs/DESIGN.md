@@ -408,6 +408,14 @@ without auto-approve; nothing the plugin needs was on those allow lists.
 - Not run: anything without the plugin, a second model, an interactive session, an install of
   1.4.0 from GitHub.
 
+## Install check of version 1.4.0 (6 Dec 10:13)
+After the push of `7bcea04`, in a throwaway Claude Code config (signed out): `claude plugin
+marketplace update still-true`, then `claude plugin update still-true@still-true` reported
+"updated from 1.0.0 to 1.4.0", and `claude plugin list` shows 1.4.0, enabled. The installed copy
+holds `hooks/run.sh`, `hook.py` and all seven modules of `lib/st`. Its SessionStart hook, started
+by hand through `run.sh` with a sample event, printed the contract. Not run: a model session on
+the installed copy (the config is signed out).
+
 ## Architecture
 `python3` standard library, tested with `/usr/bin/python3` (3.9.6). No network.
 
