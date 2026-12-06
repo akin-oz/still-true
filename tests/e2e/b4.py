@@ -267,6 +267,8 @@ def main():
     parser.add_argument("--plugin", type=lambda v: pathlib.Path(v).resolve(),
                         default=HERE.parents[1] / "solution")
     parser.add_argument("--without", action="store_true")
+    parser.add_argument("--as-scored", action="store_true",
+                        help="start Claude the way ./try-plugin does: default permission mode, no allow list")
     args = parser.parse_intermixed_args()
     # Headless acceptEdits asks before any npm or node run; the test projects allow these two.
     args.extra = ["--allowedTools", "Bash(npm run:*)", "Bash(node:*)"]

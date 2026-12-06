@@ -131,6 +131,8 @@ def main():
     parser.add_argument("out")
     parser.add_argument("--plugin", type=lambda v: pathlib.Path(v).resolve(), default=HERE.parents[1] / "solution")
     parser.add_argument("--without", action="store_true")
+    parser.add_argument("--as-scored", action="store_true",
+                        help="start Claude the way ./try-plugin does: default permission mode, no allow list")
     parser.add_argument("--prepare-only", action="store_true")
     args = parser.parse_args()
     args.extra = ["--allowedTools", "Bash(just docs-fmt-check:*)", "Bash(just docs-fmt-fix:*)", "Bash(just smoke:*)",

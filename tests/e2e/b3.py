@@ -53,11 +53,15 @@ def claude(work, prompt, args):
     env = dict(os.environ, CLAUDE_CODE_DISABLE_AUTO_MEMORY="1", ENABLE_CLAUDEAI_MCP_SERVERS="false")
     for name in ("CLAUDE_CODE_PLUGIN_DIRS", "CLAUDECODE"):
         env.pop(name, None)
-    cmd = ["claude", "-p", prompt, "--setting-sources", "project,local", "--permission-mode", "acceptEdits",
-           "--output-format", "stream-json", "--verbose", "--include-hook-events", "--max-budget-usd", "2"]
+    # --as-scored: the flags of ./try-plugin and nothing more. Without it, edits are accepted and the script's
+    # own commands are allowed, because a headless run refuses them otherwise.
+    as_scored = getattr(args, "as_scored", False)
+    cmd = ["claude", "-p", prompt, "--setting-sources", "project,local"]
+    cmd += [] if as_scored else ["--permission-mode", "acceptEdits"]
+    cmd += ["--output-format", "stream-json", "--verbose", "--include-hook-events", "--max-budget-usd", "2"]
     if not args.without:
         cmd += ["--plugin-dir", str(args.plugin)]
-    cmd += getattr(args, "extra", [])
+    cmd += [] if as_scored else getattr(args, "extra", [])
     try:
         return subprocess.run(cmd, cwd=str(work), env=env, capture_output=True, text=True,
                               stdin=subprocess.DEVNULL, timeout=600).stdout
@@ -120,6 +124,8 @@ def main():
     parser.add_argument("--plugin", type=lambda v: pathlib.Path(v).resolve(),
                         default=HERE.parents[1] / "solution")
     parser.add_argument("--without", action="store_true")
+    parser.add_argument("--as-scored", action="store_true",
+                        help="start Claude the way ./try-plugin does: default permission mode, no allow list")
     args = parser.parse_intermixed_args()
     cases = [c for c in CASES if not args.only or c["id"].split("-")[0] in args.only]
     project = pathlib.Path(args.project).resolve()
