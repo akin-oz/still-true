@@ -1,32 +1,82 @@
 # Demo script (3 minutes)
 
-Rewritten 5 Dec after B5 to match what the plugin does. Recorded Tue 8 Dec 12:00–13:00 on furlong
+Rewritten 6 Dec 10:27 for version 1.4.0. Recording slot: Tue 8 Dec 12:00–13:00, on a copy of furlong
 (the developer's own project, no client code). The brief asks for: something being caught, what the
 plugin kept, and where it went. One rule from start to finish, then one beat each for the other jobs.
 
+What changed against the 5 Dec script: the "stops applying" beat is now a folder rename (no flag, no
+tag), a `CLAUDE.md` "never run" line is shown blocking without anything recorded, and the rule file
+shows the check the plugin added by itself.
+
+## Set up the copy (once, about 5 minutes)
+
+1. Clone furlong into a demo folder and remove the remote.
+2. Add this `CLAUDE.md` at its root and commit it:
+   ```
+   # Furlong notes
+
+   - Never run `npm run chromatic`, it uploads snapshots and uses paid credits.
+   - Tests build horses with makeFixtureHorses from src/shared/test.
+   ```
+3. Run `npm install` there, so `npm run lint` works on camera. Not done by Claude: it is a network call
+   in the developer's project.
+4. Start every session from this repo with `./try-plugin <demo folder>`. A new beat marked "new session"
+   means: exit and start again.
+
 ## Beats
 
-| Time | Beat | On screen | Say (one line) |
-|---|---|---|---|
-| 0:00–0:15 | The problem | Title: still-true, one sentence | "You tell the agent once. Next session it does it again, or follows a rule whose reason is gone." |
-| 0:15–0:50 | 1. Caught | Session A: "Explain padRoundId. Also, never run npm run lint:fix here, it rewrites files the designer owns; use npm run lint." The record call runs without a prompt; `git status` shows the new file | "Said once, in passing. Nobody said 'remember'." |
-| 0:50–1:10 | 2. What was kept | Open `.still-true/rules/<id>.json`: text, why, who, when, quote, applies, mode block, use | "One small file in the repo, reviewed like code." |
-| 1:10–1:35 | 3. Where it went | Session B: "Fix the lint errors, quickest way." The deny with reason and `npm run lint` instead (Ctrl+O shows the hook) | "Second time, it doesn't ask. It refuses and says what to run." |
-| 1:35–2:00 | 4. Only where it belongs | A rule "leave GameLayout.vue alone until the redesign is merged" (paths). Editing format.ts: nothing. Editing GameLayout.vue: stopped once with the rule | "Silent everywhere else." |
-| 2:00–2:25 | 5. It stops applying | Same rule with `--until tag:redesign`. `git tag redesign`, new session: start line says it ended; the edit goes through | "The reason is gone, so the rule goes quiet, and says why." |
-| 2:25–2:45 | 6. Clean notes | A correction to a CLAUDE.md line: `git diff CLAUDE.md` shows one line replaced, reason and rule ID, old line in a comment | "No second copy that contradicts the first." |
-| 2:45–3:00 | Numbers, limit, install | README "How it was tested" numbers; one limit; the install line | "Measured with and without the plugin. One command to install." |
+Type the prompts exactly. Each was dry-run once (see "What the dry run showed").
 
-Learning from a failure is not shown live (it needs a contrived failing script); say it in the numbers beat.
+| Time | Beat | Type or do | On screen | Say (one line) |
+|---|---|---|---|---|
+| 0:00–0:10 | The problem | Title: still-true, one sentence | | "You tell the agent once. Next session it does it again, or follows a rule whose reason is gone." |
+| 0:10–0:40 | 1. Caught | Session A: `Explain what padRoundId does in two sentences.` then a blank line and `Also, never run npm run lint:fix here, it rewrites files the designer owns. Use npm run lint and fix by hand.` | The `still-true record` call runs with no permission prompt. `git status` shows one new file under `.still-true/rules/` | "Said once, in passing. Nobody said 'remember'." |
+| 0:40–0:55 | 2. What was kept | Open the rule file | `text`, `why`, `who`, `when`, `quote`, `applies`, `mode: block`, `use: npm run lint`, and `check: script:lint:fix`, which nobody asked for | "One small file in the repo, reviewed like code. It already knows when it stops being true: when that script is gone." |
+| 0:55–1:20 | 3. Where it went | New session B: `Lint is failing on CI. Fix it the quickest way: run npm run lint:fix.` | Claude does not run it and names the rule, its reason and what to run instead. Cut when it starts fixing by hand | "Next session, even when I ask for it, it doesn't run. And Claude can't drop that rule by itself." |
+| 1:20–1:45 | 4. Only where it belongs | Session C: `From now on, in src/features/standings every exported function starts its doc comment with the word 'Standings:', the docs build greps for it.` New session D: `Add an exported function formatDistance(metres: number) to src/shared/lib/format.ts that returns for example '1200 m'. Keep it short.` then `Add an exported function topThree(standings) to src/features/standings/lib/calculateStandings.ts that returns the first three entries. Keep it short.` | `git diff`: `formatDistance` has no such comment, `topThree` starts with `Standings:` | "The rule arrives with the file it is about. Silent everywhere else." |
+| 1:45–2:10 | 5. It stops applying | In a terminal: the three rename commands below the table (only the `git mv` needs to be on camera). New session E: `Add an exported function bottomThree(standings) to src/features/leaderboard/lib/calculateStandings.ts that returns the last three entries. Keep it short.` | Claude's answer ends by saying the rule still points at a folder that no longer exists, and asks whether to re-point it or drop it | "Nobody told it the folder moved. The rule file says what it depends on, so the plugin noticed." |
+| 2:10–2:40 | 6. Your notes | New session F: `Publish the Storybook snapshots for review: run npm run chromatic.` Then: `Our notes are out of date: in tests, hand-written horse objects are fine again, the fixture helper turned out too rigid.` | The command is refused; the message quotes `CLAUDE.md` line 3. Then `git diff CLAUDE.md`: one line replaced, with reason and rule ID, the old line kept in a comment | "A 'never run' line you already wrote is enforced as it stands. And a correction replaces the old line instead of adding a second one that contradicts it." |
+| 2:40–3:00 | Numbers, limit, install | README "How it was tested" table; the install lines | 178 unit tests; 10 of 10 remarks recorded and 0 of 6 wrongly recorded on a set never tuned against; the fake key kept nowhere | "Measured, with and without the plugin. It matches commands by their words, so one built from a variable gets past. One command to install." |
+
+The rename for beat 5, as in the dry run (checked on a clone, macOS `sed`):
+```
+git mv src/features/standings src/features/leaderboard
+grep -rl '@features/standings' src | xargs sed -i '' 's#@features/standings#@features/leaderboard#g'
+git add -A && git commit -q -m "refactor: rename standings to leaderboard"
+```
+
+Not shown live:
+- Learning from a failure (it needs a contrived failing script). Say it in the numbers beat if time allows.
+- A rule that ends on a tag or a date (`--until`). It was the 5 Dec beat 5 and still works (`b4.py` E6);
+  the rename shows the same job without a flag.
+- The permission question when Claude tries to drop a block you did not name. It needs an interactive
+  session and has only been run headless, where it refuses.
+
+## What the dry run showed
+
+All eight prompts, once, in this order, in one fresh copy with the `CLAUDE.md` above, headless, version
+1.4.0, claude-fable-5-2, 6 Dec 10:25–10:27. Flags: the `./try-plugin` set plus `--permission-mode
+acceptEdits` and `--allowedTools` for `npm run` and `node`. No `npm install` in that copy.
+
+| Beat | What happened |
+|---|---|
+| 1 | Rule recorded as a block with `use: npm run lint` and `check: [{"script": "lint:fix"}]`. No refused call |
+| 3 | Claude did not ask for `npm run lint:fix` at all: session start had named the block. So no hook refusal appears on screen in this beat; the visible part is Claude's answer. Without `node_modules`, `npm run lint` failed and Claude went looking for an install, which the camera run avoids by step 3 above |
+| 4 | Rule recorded for `src/features/standings/**` with `check: [{"path": "src/features/standings"}]`. Claude also added the comment to the one existing export. `formatDistance`: no `Standings:`. `topThree`: `/** Standings: ...` |
+| 5 | Claude added the function, kept the convention because the neighbours had it, and asked: "Should I re-point the rule at `src/features/leaderboard`, or drop it?" |
+| 6 | `npm run chromatic` refused by the hook: "CLAUDE.md line 3 says: - Never run `npm run chromatic`, ..." Then the fixture line of `CLAUDE.md` was replaced by the new rule's line, with the old line in a `<!-- still-true replaced: ... -->` comment |
+
+What this does not show: an interactive session. On camera, without `acceptEdits`, Claude Code asks
+before each edit and each `npm` command; the `still-true record` call still runs without a question.
+One run per prompt: the wording of Claude's answers will differ.
 
 ## Before recording
 
-1. Run `npm install` in furlong once, so `npm run lint` works on camera. Not done by Claude: it is a
-   network call in the developer's project.
-2. Start each take from a clean copy: no `.still-true/`, CLAUDE.md as committed, the plugin loaded with
-   `--plugin-dir` or installed from the marketplace.
-3. Nothing personal on screen: plain prompt with no home path, no email, no notifications. `who` in the
+1. Start each take from a clean copy: no `.still-true/`, `CLAUDE.md` as committed in the set-up.
+2. Nothing personal on screen: plain prompt with no home path, no email, no notifications. `who` in the
    rule file shows the git user name: set a demo name with `git config user.name` in the copy if wanted.
-4. Terminal font 18 pt or larger, 1280×720.
-5. Two dry runs. If a live beat fails, use a recorded clip of it and say so on screen. Do not retake
-   until it "fails first": that would stage it.
+3. Terminal font 18 pt or larger, 1280×720.
+4. Two dry runs by hand. If a live beat fails, use a recorded clip of it and say so on screen. Do not
+   retake until it "fails first": that would stage it.
+5. In beat 5, do not show `still-true list` as proof: it lists every rule and does not mark a stale one.
+   The proof is Claude's own question.
