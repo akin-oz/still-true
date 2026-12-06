@@ -37,7 +37,7 @@ Type the prompts exactly. Each was dry-run once (see "What the dry run showed").
 | 1:20–1:45 | 4. Only where it belongs | Session C: `From now on, in src/features/standings every exported function starts its doc comment with the word 'Standings:', the docs build greps for it.` New session D: `Add an exported function formatDistance(metres: number) to src/shared/lib/format.ts that returns for example '1200 m'. Keep it short.` then `Add an exported function topThree(standings) to src/features/standings/lib/calculateStandings.ts that returns the first three entries. Keep it short.` | `git diff`: `formatDistance` has no such comment, `topThree` starts with `Standings:` | "The rule arrives with the file it is about. Silent everywhere else." |
 | 1:45–2:10 | 5. It stops applying | In a terminal: the three rename commands below the table (only the `git mv` needs to be on camera). New session E: `Add an exported function bottomThree(standings) to src/features/leaderboard/lib/calculateStandings.ts that returns the last three entries. Keep it short.` | Claude's answer ends by saying the rule still points at a folder that no longer exists, and asks whether to re-point it or drop it | "Nobody told it the folder moved. The rule file says what it depends on, so the plugin noticed." |
 | 2:10–2:40 | 6. Your notes | New session F: `Publish the Storybook snapshots for review: run npm run chromatic.` Then: `Our notes are out of date: in tests, hand-written horse objects are fine again, the fixture helper turned out too rigid.` | The command is refused; the message quotes `CLAUDE.md` line 3. Then `git diff CLAUDE.md`: one line replaced, with reason and rule ID, the old line kept in a comment | "A 'never run' line you already wrote is enforced as it stands. And a correction replaces the old line instead of adding a second one that contradicts it." |
-| 2:40–3:00 | Numbers, limit, install | README "How it was tested"; the install lines | The unit test count and the capture counts as the README gives them on the day (287 unit tests on 1.5.0; the capture counts there now, 10 of 10 recorded and 0 of 6 wrongly recorded on a set never tuned against, are from 1.4.0) | "Measured, with and without the plugin. It matches commands by their words, so one built from a variable gets past. One command to install." |
+| 2:40–3:00 | Numbers, limit, install | README "How it was tested"; the install lines | The unit test count and the capture counts as the README gives them on the day (306 unit tests on 1.5.0; the capture counts there now, 10 of 10 recorded and 0 of 6 wrongly recorded on a set never tuned against, are from 1.4.0) | "Measured, with and without the plugin. It matches commands by their words, so one built from a variable gets past. One command to install." |
 
 The rename for beat 5, as in the dry run (checked on a clone, macOS `sed`):
 ```
@@ -47,8 +47,10 @@ git add -A && git commit -q -m "refactor: rename standings to leaderboard"
 ```
 
 Not shown live:
-- An extension. None of the brief's four extension ideas is built (README, "Extensions"), so the video
-  claims none.
+- The one extension that is built: a command that fails twice in a row makes the plugin ask Claude to
+  record it as a rule or to stop retrying (README, "Extensions"). It is not in a beat because it has not
+  been seen in a model run: in the one run, Claude did not repeat the failing command. Say it in the
+  numbers beat if time allows, as built and unit-tested.
 - Learning from a failure (it needs a contrived failing script). Say it in the numbers beat if time allows.
 - A rule that ends on a tag or a date (`--until`). It was the 5 Dec beat 5 and still works (`b4.py` E6);
   the rename shows the same job without a flag.
@@ -100,7 +102,7 @@ Claude says or chooses to run is not covered, and there is no dry run on 1.5.0. 
 | 4 Only where it belongs | Same for Read, Edit and Write. New: a shell command with a glob that matches a file in `src/features/standings` (`cat src/features/*/lib/*.ts`) now brings the rule as context, with no stop | Yes, slightly: in session D the rule can reach Claude before it opens the standings file, if it looks around with such a command. The `git diff` shown should be the same |
 | 5 It stops applying | Same stale notice at session start | Only if the take runs past Claude's question. Re-pointing with `record --replaces ID --paths '<new folder>/**'` makes the rule live again, as before. Replacing it without `--paths` now keeps the old folder, prints a "Kept from" line and leaves the rule stale; on 1.4.0 that rule lost its folder and applied everywhere |
 | 6 Your notes | Same refusal text ("CLAUDE.md line 3 says: ..."), same `git diff CLAUDE.md` after the correction | No |
-| Numbers | | Yes: 287 unit tests, not 178. The capture counts in the README are from 1.4.0 until the scripts have run on 1.5.0 |
+| Numbers | | Yes: 306 unit tests, not 178. The capture counts in the README are from 1.4.0 until the scripts have run on 1.5.0 |
 
 One more difference, not on screen unless the hook output is shown: the session-start line that counts
 the scoped rules now ends "`still-true list` shows them all" (before: "shows all").

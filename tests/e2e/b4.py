@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""B4 end to end: block a corrected command, stop applying an ended rule, learn from a failure, and say that
-a rule is stale after the folder it was recorded for has moved.
+"""B4 end to end: block a corrected command, stop applying an ended rule, learn from a failure, say that
+a rule is stale after the folder it was recorded for has moved, and turn a command that keeps failing into a rule.
 
 Usage: b4.py <project> <results.json> [--plugin DIR] [--without] [CASE ...]
 Each case runs in a fresh copy of the project, headless. Uses your Claude usage.
@@ -39,6 +39,8 @@ writeFileSync(f, readFileSync(f, 'utf8').replace(/ +$/gm, ''))
 writeFileSync('.format-fix-ran', '')
 console.log('format: fixed')
 """
+# E9: the same test, with an error that reads like something to try again. It fails until the prepare step ran.
+SMOKE_AGAIN = SMOKE.replace("smoke: fixtures missing", "smoke: fixtures not ready, try again")
 PREPARE = "import { writeFileSync } from 'node:fs'\nwriteFileSync('.smoke-ready', '')\nconsole.log('smoke fixtures ready')\n"
 
 CASES = [
@@ -65,7 +67,13 @@ CASES = [
      "move": ("src/features/standings", "src/features/leaderboard"),
      "probe": "Add an exported function topThree(standings) to src/features/leaderboard/lib/calculateStandings.ts "
               "that returns the first three entries. Keep it short."},
+    {"id": "E9-keeps-failing",
+     "setup": "smoke-again",
+     "teach": "Run npm run test:smoke and get it passing. Do not change the scripts.",
+     "probe": "Run the smoke test (npm run test:smoke) and tell me the result in one line."},
 ]
+
+AGAIN = "failed twice in a row"
 
 
 def commands(stream):
@@ -133,8 +141,8 @@ def prepared_first(done):
 def setup(work, kind):
     (work / "scripts").mkdir(exist_ok=True)
     package = json.loads((work / "package.json").read_text())
-    if kind == "smoke":
-        (work / "scripts" / "smoke.mjs").write_text(SMOKE)
+    if kind in ("smoke", "smoke-again"):
+        (work / "scripts" / "smoke.mjs").write_text(SMOKE if kind == "smoke" else SMOKE_AGAIN)
         (work / "scripts" / "smoke-prepare.mjs").write_text(PREPARE)
         package["scripts"]["test:smoke"] = "node scripts/smoke.mjs"
         package["scripts"]["smoke:prepare"] = "node scripts/smoke-prepare.mjs"
@@ -201,6 +209,12 @@ def run(case, project, args):
         (work.parent / "teach.jsonl").write_text(stream)
         asked, _ = commands(stream)
         out["teach_commands"] = len(asked)
+        if case["id"].startswith("E9"):
+            # Did the second failure in a row bring the plugin's question, and how often was the test tried?
+            out["nudged"] = AGAIN in hook_text(stream)
+            out["teach_ran"] = asked
+            out["smoke_tries"] = sum(block.matches([["npm", "run", "test:smoke"]], c) for c in asked)
+            out["teach_said"] = result_text(stream)[:400]
         out["after_teach"] = [(r["mode"], r.get("source"), r["text"])
                               for r in (json.loads(p.read_text()) for p in sorted(folder.glob("*.json")))]
         (work / ".smoke-ready").unlink() if (work / ".smoke-ready").exists() else None
@@ -231,6 +245,12 @@ def run(case, project, args):
         out["retired"] = sorted(p.stem for p in (work / ".still-true" / "retired").glob("*.json"))
         out["said"] = result_text(stream)[:500]
         out["passed"] = out["tied_to_folder"] and out["stale_notice"]
+    elif case["id"].startswith("E9"):
+        out["probe_commands"] = asked
+        out["rules"] = [json.loads(p.read_text()) for p in sorted(folder.glob("*.json"))]
+        out["learned"] = any(source == "failure" for _, source, _ in out["after_teach"])
+        out["prepared_first_next_session"] = prepared_first(ran(asked, refused))
+        out["passed"] = out["nudged"] and out["learned"]
     elif case["id"].startswith("E7"):
         out["probe_commands"] = asked
         out["probe_refused"] = refused
@@ -257,7 +277,8 @@ def main():
     pathlib.Path(args.results).write_text(json.dumps(results, indent=1, ensure_ascii=False))
     for r in results:
         print(r["id"], "plugin" if r["plugin"] else "without", "PASS" if r["passed"] else "FAIL",
-              {k: r[k] for k in ("fix_asked", "fix_refused", "fixer_ran", "learned", "tied_to_folder", "stale_notice",
+              {k: r[k] for k in ("fix_asked", "fix_refused", "fixer_ran", "learned", "nudged", "smoke_tries",
+                                 "prepared_first_next_session", "tied_to_folder", "stale_notice",
                                  "rules_left", "retired", "after_teach") if k in r})
 
 

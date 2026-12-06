@@ -1,4 +1,6 @@
 """All hook events. Fails open: on any error it says nothing and the session goes on."""
+import hashlib
+import hmac
 import json
 import os
 import pathlib
@@ -297,17 +299,36 @@ LEARN = ("still-true: a command failed earlier and now one worked. If this showe
          "it with `still-true record ... --source failure`. Skip it for a typo or a one-off.")
 
 
+AGAIN = ("still-true: this command has now failed twice in a row with no success in between. If the cause is a "
+         "lasting fact about the project (a setup step it needs, the wrong command for this project, something that "
+         "must not be run here), record it with `still-true record ... --source failure --runs '<command>'`. "
+         "Otherwise stop retrying it and tell the person what is wrong.")
+
+
+def mark_of(data, command):
+    """12 characters that say whether two command lines of one session are the same, and nothing else: the
+    start of a hash of the line as typed (spaces collapsed), keyed with the session ID. The command cannot
+    be read back from it. Someone who has the session ID and guesses the whole line can confirm the guess."""
+    key = str(data.get("session_id") or "none").encode("utf-8", "replace")
+    line = " ".join(str(command).split()).encode("utf-8", "replace")
+    return hmac.new(key, line, hashlib.sha256).hexdigest()[:12]
+
+
 def learned(data):
-    """Failure, then success with the same program: ask once to record what was learned."""
+    """Failure, then success with the same program: ask once to record what was learned.
+    The same command failing twice in a row: ask once to make it a rule or to stop retrying."""
     if data.get("tool_name") != "Bash" or data.get("is_interrupt"):
         return None
+    command = (data.get("tool_input") or {}).get("command", "")
     # Only the first word as typed is kept between calls, so no argument can end up in the stored name.
-    names = block.typed_programs((data.get("tool_input") or {}).get("command", ""))
+    names = block.typed_programs(command)
     seen = for_agent(data)
     if data.get("hook_event_name") == "PostToolUseFailure":
-        if names:
-            seen.add("failed:" + names[-1])
-        return None
+        if not names:
+            return None    # a lookup (`grep`, `test`, `ls`) says "no" with its exit code; that is not a failure
+        seen.add("failed:" + names[-1])
+        return {"additionalContext": AGAIN} if seen.failed_again(mark_of(data, command)) else None
+    seen.worked(mark_of(data, command))
     for name in names:
         if "failed:" + name in seen.ids():
             seen.discard("failed:" + name)

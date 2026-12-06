@@ -809,6 +809,68 @@ with no client code or client data in it? The developer's answer: "Mine, no clie
 Not done yet: version 1.5.0 and the freeze. The developer put Block 7b in front of it (one of the
 brief's extension ideas, which changes `solution/`); the version and the freeze follow that block.
 
+## Block 7b: a command that keeps failing (6 Dec 21:00)
+One of the brief's four extension ideas, asked for by the developer after the docs pass, before the
+freeze. Step 1 was shown and accepted before any code: what "the same command" is, where the question
+can be delivered, and its text.
+
+What it does. When the same command fails a second time in a row in one agent's session, with no
+success of it in between, the PostToolUseFailure hook answers with one question for Claude: record
+it with `--source failure --runs '<command>'` if the cause is a lasting fact about the project, or
+stop retrying and tell the person. A third failure asks nothing. Nothing is blocked. The contract
+text at session start is unchanged.
+
+Decisions, by the developer:
+- "The same command" is the command line as typed with spaces collapsed, compared through a hash.
+  The program name alone (as the learn question uses) would count `npm test` then `npm run build`
+  as a repeat.
+- Kept for it: one item per agent, `again:` plus 12 hexadecimal characters, the start of
+  HMAC-SHA256 over the line with the session ID as key. After the question it becomes `told:` plus
+  the same 12 characters. Never the command text. The command cannot be read back; someone who has
+  the session ID and guesses the whole line can confirm the guess. In another session the same
+  command gives other characters. The plugin's own secret guard does not take the item for a secret.
+- "In a row": only the last failed command is kept. A fails, B fails, A fails asks nothing. A
+  fails, another command succeeds, A fails asks. A success of the command itself removes the item.
+
+Choices by the main session:
+- A failed lookup (`grep`, `test`, `ls`: the commands the learn question already leaves out) is not
+  counted and keeps nothing, because its exit code is an answer, not a failure.
+- An interrupted command is not counted and does not end a run of failures.
+- Session start forgets the item with everything else of the session, so after compaction the
+  count begins again.
+- After this question the learn question still comes on the next success of the same program.
+
+Checked first: the hooks reference says a PostToolUseFailure hook may return `additionalContext`,
+"added to Claude's context alongside the error". A headless probe with a throwaway plugin confirmed
+it (Claude Code 2.1.337, claude-fable-5-2): Claude repeated a code word that only that hook's
+answer held. It took two runs; in the first, Claude Code refused the command before it ran, so no
+failure event fired.
+
+Tests first: `tests/test_keeps_failing.py`, 19 tests; 13 failed before the code changed. A fault of
+my own in that file, found before the code: a helper named `fail` replaced unittest's own method of
+that name, so no assertion in the class could fail. Renamed, and then the 13 failed. The class
+`Failure` in `tests/test_b4.py` has the same fault and is not changed here; on a copy with the
+helper renamed its tests pass.
+
+Three existing assertions changed, in `tests/test_shell_reader.py`: they compare the whole store
+after one failure with `["failed:<program>"]`, and the store now also holds the hash. They now
+expect `["again:#", "failed:<program>"]`, where `#` stands for exactly 12 hexadecimal characters.
+Nothing else in that file changed. 306 unit tests pass.
+
+One model run, raw (`tests/e2e/b4.py`, new case E9, once with the plugin and once without,
+claude-fable-5-2): a smoke test that fails with "not ready, try again" until a prepare script has
+run, and Claude is not told about the script.
+- With the plugin: the question did not appear. Claude did not repeat the command: it ran the
+  test once behind `| tail -40` (exit code 0, so Claude Code reported no failure and no failure
+  hook ran), read both scripts, and ran the prepare step. It recorded a rule by itself:
+  "Run npm run smoke:prepare before npm run test:smoke; the smoke test needs the .smoke-ready
+  fixture marker that smoke:prepare creates.", source `failure`, tied to `npm run test:smoke`. In
+  the next session the plugin stopped the first `npm run test:smoke` once to show that rule; Claude
+  ran the prepare step and the test passed without failing.
+- Without the plugin: no rule. The next session took five commands to find the prepare step.
+- By the case's own pass mark (question asked and a rule recorded) both runs failed. So the
+  question has not been seen in a model session; only the unit tests show it.
+
 ## Architecture
 `python3` standard library, tested with `/usr/bin/python3` (3.9.6). No network.
 
@@ -840,7 +902,7 @@ is a rule whose state cannot be told (unknown: a condition that cannot be read o
 | SubagentStart | Unscoped rules, one line per blocked command |
 | UserPromptSubmit | One capture line; word-scoped rules; notes which block rules the message names (rule IDs only, until the next message); the prompt is not stored |
 | PreToolUse | Bash: auto-approve `record`, `list` and `retire` in their exact form; ask before a block is lifted that the person did not name; deny a change to `.still-true/`; deny what a block rule or a `never run` line of CLAUDE.md forbids; ask before such a line is removed or weakened unnamed; show a command rule before its command; bring the rules of the files a command names. Read, Edit, Write: deny an edit under `.still-true/`; deliver path rules on a read; stop the first edit of a file once when its rule was not shown yet |
-| PostToolUseFailure, PostToolUse | Bash only. Failure, then success of the same program: ask the agent once to record how the project works |
+| PostToolUseFailure, PostToolUse | Bash only. Failure, then success of the same program: ask the agent once to record how the project works. The same command failing twice in a row: ask once, with the failure, to record it as a rule or to stop retrying |
 | Stop | Not built. No Stop hook is registered |
 
 `record` returns overlapping rules and requires new, replaces ID, or duplicate.
@@ -851,7 +913,7 @@ is a rule whose state cannot be told (unknown: a condition that cannot be read o
 | Remember | contract or prompt line, `record`, committed file, delivered next session |
 | Stop applying | state recomputed at delivery; checks taken from the rule's own script and paths when it is recorded; stale and ended reported at session start |
 | Only where it belongs | command, path or word scope |
-| Learn from failure | failure, success, record with `source: failure` |
+| Learn from failure | failure, success, record with `source: failure`; or the same command failing twice in a row, then the same record or a stop |
 | Keep clean | new/replaces/duplicate forced; a replacement keeps the fields it is not given; CLAUDE.md line replaced |
 | Block repeats | command rule from a correction is denied with the replacement. Without capture, exactly one kind of CLAUDE.md line is enforced: in the root `CLAUDE.md` and `.claude/CLAUDE.md`, a line that starts with "never run", "do not run" or "don't run" and names a command in backticks blocks that command ("use `Y`" on the same line is the replacement), but only when nothing follows the command except a reason or "use `Y`". A line with a qualifier or a condition after the command, "use X, not Y" lines and rules about edits are not enforced; the table is in "Block 3, N4" |
 

@@ -1,6 +1,7 @@
 """The shell reader: redirections, heredocs and line continuations. What it reads decides what is denied and
 which program name the learn job keeps, so a heredoc body is data: never a command, never kept."""
 import json
+import re
 import pathlib
 import sys
 import unittest
@@ -213,11 +214,14 @@ class ThroughTheHook(Base):
                 if path.is_file()]
 
     def markers(self):
-        return sorted(item for _, text in self.kept() for item in json.loads(text))
+        """Every stored item. Since Block 7b a failed command also leaves 12 hex characters of a keyed hash
+        (`again:`); they are shown here as `#`, and anything else after `again:` fails the comparison."""
+        items = sorted(item for _, text in self.kept() for item in json.loads(text))
+        return [re.sub(r"^again:[0-9a-f]{12}$", "again:#", item) for item in items]
 
     def test_a_failing_heredoc_command_keeps_the_program_name_and_no_body_word(self):
         self.failed(HEREDOC)
-        self.assertEqual(self.markers(), ["failed:psql"])
+        self.assertEqual(self.markers(), ["again:#", "failed:psql"])
         everything = " ".join(name + " " + text for name, text in self.kept())
         for word in BODY_WORDS:
             self.assertNotIn(word, everything)
@@ -235,13 +239,13 @@ class ThroughTheHook(Base):
 
     def test_a_redirection_is_not_kept_as_a_program(self):
         self.failed("npm test 2>&1")
-        self.assertEqual(self.markers(), ["failed:npm"])
+        self.assertEqual(self.markers(), ["again:#", "failed:npm"])
         self.assertIn("a command failed earlier", self.worked("npm test 2>&1").get("additionalContext", ""))
         self.assertEqual(self.markers(), [])
 
     def test_a_failing_command_split_over_lines_keeps_its_program(self):
         self.failed("npm run \\\n  build 2>&1")
-        self.assertEqual(self.markers(), ["failed:npm"])
+        self.assertEqual(self.markers(), ["again:#", "failed:npm"])
 
     def test_a_body_line_with_the_banned_command_is_not_denied(self):
         out = self.bash("cat > notes.md <<EOF\nnpm run lint:fix is the one we never run\nEOF")

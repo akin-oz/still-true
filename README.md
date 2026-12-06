@@ -36,7 +36,7 @@ hook passes with no output and no error, so Claude works as if the plugin were n
 | Apply a rule only where it belongs | A rule can be tied to files (`--paths`) or a command (`--runs`). `record` also takes task words (`--words`), but the instructions Claude gets do not name that option (see "What it does not do"). Rules for everywhere come at session start, and so does one line for each blocked command. A file rule arrives with the first read of a matching file. If Claude edits such a file without reading it first, that edit is stopped once so the rule is seen; repeating it goes through. A shell command that names such a file is treated the same way: one that could change it (`>>`, `sed -i`, `rm`, a script) is stopped once, one that only reads it (`cat`, `grep`, `git diff`) gets the rule as context. A command rule is shown once, just before the command first runs. Each rule is given once per agent, again after compaction, and separately to subagents. |
 | Know when a rule stops applying | A rule can depend on the project (`--check`: a script, a file, a file's content) and can end (`--until`: a tag, a date, a file). This is worked out from the project every time, so nothing goes stale in a cache. A rule that blocks `npm run X` (or `pnpm`, `yarn`, `bun`) gets the check `script:X` by itself when it is recorded, if that script exists then; a script counts when any `package.json` of the project has it, up to four folders deep, installed packages left out. A rule about running such a script (`--runs`) gets the same check. A rule tied to files (`--paths`) is tied, when it is recorded, to the place those files are in: `src/api/**` gets the check `path:src/api`, `docs/*.md` gets `path:docs`, and with several places the rule holds while any one of them is left. So after `src/api` is renamed or deleted the rule is stale by itself. This check is added only when the place exists at that moment and the pattern has a fixed start, so a rule about a folder still to be made, or about `**/*.test.ts`, is never dropped for it. A rule that no longer matches the project, or has ended, is not applied, and session start says which rule, what it said, what it told Claude to use and why it stopped. |
 | Stop a rule being broken again | A "never run `X`" line in the project's `CLAUDE.md` blocks `X` without anything being recorded (see "What it does not do" for exactly which lines). A command you corrected (`--not`, with `--use`) is denied every time it would run, in subagents and plan mode too, with the reason and what to run instead. Matching is by command tokens, so `CI=1 npm run fix`, `sh -c '...'`, `git -C dir ...`, `pnpm run ...`, `uv run ...`, `poetry run ...`, `python -m ...` and `npx ...` are caught, and so are `timeout 60 ...`, a command after `then`, `do`, `else`, `!` or `{`, and the short form of a script (`pnpm lint:fix`, `yarn lint:fix`, `bun lint:fix`, `npm test` for `npm run lint:fix` and `npm run test`). Each block rule is also named in one line at session start, for subagents too, with its command and what to use instead, so Claude knows the block before it writes any command. `grep`, `echo` and commit messages that only mention the command pass. Claude cannot lift such a block by itself: dropping or replacing the rule goes through without a prompt only when your own message names the command or the rule. The command the rule says to use instead always runs, also when it wraps the banned one (`uv run pytest` for a ban on `pytest`). |
-| Learn from what went wrong | When a command fails and a later one of the same program works, Claude is asked once to record what it learned (`--source failure`). Such a rule is never a block: it is shown before the command it is about. |
+| Learn from what went wrong | When a command fails and a later one of the same program works, Claude is asked once to record what it learned (`--source failure`). When the same command fails twice in a row, Claude is asked once to record what is behind it as a rule, or to stop retrying and tell you (see "Extensions"). Such a rule is never a block: it is shown before the command it is about. |
 | Keep instructions clean | Recording a rule that looks related to an existing one is refused until Claude says it replaces it, duplicates it, or is separate. A rule that replaces another keeps the old rule's files, command, replacement, checks and end condition unless they are given again. A rule that replaces a CLAUDE.md line rewrites that one line. The old text stays in a comment below it. When that rule is later replaced, its line is rewritten with the new rule; when it is retired, its line is removed. |
 
 ## Extensions
@@ -45,7 +45,7 @@ The brief counts features beyond the six jobs as a tie-break and gives four idea
 
 | Idea from the brief | Built? |
 |---|---|
-| Turn a command that keeps failing into an instruction | No. Failures are not counted. The nearest thing is the fifth job above: one failure, then a working run of the same program, and Claude is asked to record what it learned. |
+| Turn a command that keeps failing into an instruction | Yes, through Claude: when the same command fails a second time in a row in one agent's session, with no success of it in between, the plugin asks Claude once to record it as a rule (`--source failure --runs '<command>'`) if the cause is a lasting fact about the project, or else to stop retrying and tell you what is wrong. Like every failure rule it never blocks. What is missing: the plugin does not write the rule itself and does not check that Claude did. "The same command" is the same line as typed, so `npm test` and `npm test 2>&1 \| tail -5` are two commands. A failing command piped into `tail` ends with exit code 0 and is no failure to Claude Code. Lookups (`grep`, `test`, `ls`) are not counted. It has unit tests only: in the one model run (6 Dec) Claude did not repeat the failing command, so the question was never asked there. |
 | Retire instructions that never matter | No. `still-true retire` runs only when you ask for it; the plugin does not track whether a rule was ever used. |
 | Replay a corrected moment with and without an instruction | No. |
 | Back an instruction with a check, such as a test or a lint rule | No. `--check` decides whether a rule still applies to the project; it does not test that the rule is followed. |
@@ -57,7 +57,7 @@ The brief counts features beyond the six jobs as a tie-break and gives four idea
 | `.still-true/rules/<id>.json` in your project | One file per rule: `text`, `why`, `who` (your `git config user.name`; without one, the words "the person in the session (git has no user name)"), `when`, `session`, `source` (`prompt`, `claude-md` or `failure`), `quote` (your words, as Claude reported them), `scope`, `applies` (in plain words), `mode` (`tell` or `block`), `use`, `check`, `until`, `replaced` (earlier text). | Yes, meant to be reviewed like code |
 | `.still-true/retired/<id>.json` | A rule dropped with `still-true retire`: the same file plus who retired it, when and why. | Yes |
 | `CLAUDE.md` in your project | Only for a rule recorded with `--retire-line`. One exact line is replaced by the new rule, its reason and its rule ID, keeping a list marker such as `- `. The old line is kept in a `<!-- still-true replaced: ... -->` comment under it. Replacing that rule rewrites the line; retiring it removes the line and leaves the comment. Each change is reported. Nothing else in the file changes, including line endings and file mode. | Yours to commit |
-| `$CLAUDE_PLUGIN_DATA/seen/` (or the temp folder) | Which rule IDs each agent of a session has already been shown, and which program last failed (the first word of the command as typed, like `npm` or `uv`, never an argument), and which block rules your current message named (rule IDs only). No prompt text, paths or command arguments. Session start removes the files of that session; the files of sessions that are over stay until the folder is cleaned. | No |
+| `$CLAUDE_PLUGIN_DATA/seen/` (or the temp folder) | Which rule IDs each agent of a session has already been shown. Which program last failed: the first word of the command as typed, like `npm` or `uv`, never an argument. A 12-character hash of the last failed command, keyed with the session ID, never the command text; it is marked `again` after one failure and `told` once Claude was asked about it. Someone who has the session ID and guesses the command can confirm the guess. Which block rules your current message named (rule IDs only). No prompt text, paths or command arguments. Session start removes the files of that session; the files of sessions that are over stay until the folder is cleaned. | No |
 
 Example from a test run on a copy of commander.js, with the name replaced and `session` left out:
 
@@ -143,9 +143,10 @@ session you are already running; the plugin's hooks are local Python.
 
 Every model run in this section was made on version 1.4.0 or earlier. Version 1.5.0 changed how a shell
 command is read, how a block is matched, which `CLAUDE.md` lines block, path patterns and
-`record --replaces`. On 1.5.0 only the unit tests have been run. "Version 1.5.0" here means the code on `main` now; `plugin.json` gets that number at the freeze.
+`record --replaces`, and it added the question for a command that keeps failing. On 1.5.0 only the unit
+tests have been run, and one new case of `tests/e2e/b4.py` (below). "Version 1.5.0" here means the code on `main` now; `plugin.json` gets that number at the freeze.
 
-- `/usr/bin/python3 -B -m unittest discover -s tests`: 287 unit tests on Python 3.9, version 1.5.0.
+- `/usr/bin/python3 -B -m unittest discover -s tests`: 306 unit tests on Python 3.9, version 1.5.0.
   They cover the secret guard, the auto-approval, blocking and its false blocks, the shell reader,
   `CLAUDE.md` lines, path patterns, rule state, delivery and `record`.
 - `tests/capture/`: 16 remarks inside real tasks, run headless against the plugin. 10 should be recorded,
@@ -169,6 +170,17 @@ command is read, how a block is matched, which `CLAUDE.md` lines block, path pat
   fault in the script's own checker was corrected (see docs/DESIGN.md).
 - `tests/capture/harrier.json`: 16 remarks for that Python project, written by a helper agent that
   had not seen this repo. One run: 9/10 recorded, 0/6 wrongly recorded, the key kept nowhere.
+
+- `tests/e2e/b4.py`, case E9 (a command that keeps failing), added 6 Dec: a smoke test that fails with
+  "not ready, try again" until a prepare script has run; Claude is not told about that script. One run
+  with the plugin and one without, on the code of 1.5.0, claude-fable-5-2. With the plugin: the question
+  for a repeated failure did not appear, because Claude did not repeat the command (it read the script
+  after the first failure, and it ran the test behind `| tail`, which is no failure to Claude Code). A
+  rule from the failure was recorded anyway ("Run npm run smoke:prepare before npm run test:smoke ...")
+  and in the next session the plugin stopped the first try once to show that rule, Claude ran the
+  prepare step, and the test passed without failing. Without the plugin: no rule, and the next session
+  needed five commands to get there. By the case's own pass mark (question asked and rule recorded)
+  both runs count as failed.
 
 Models, as stamped in the saved run files. claude-opus-5-5: every run up to 13:50 on 5 Dec, which is the
 first capture runs, the first `holdout.json` run, `b4.py` and `longrun.py`; `b3.py` ran in those minutes
@@ -297,6 +309,11 @@ or with no git user name, has unit tests only.
 - Learning from a failure needs the same program to fail and later work (`npm test` fails, a later
   `npm` command works). When another program fixes it (`npm` fails, `pnpm` works), Claude is not asked
   to record anything.
+- Both failure questions need Claude Code to report the command as failed. A failing command whose
+  output is piped into `tail` or `head` ends with exit code 0, so nothing is asked for it (seen in a
+  run on 6 Dec). The question for a repeated failure compares whole command lines: the same script
+  with other arguments, or with a redirection added, is another command. Only the last failed command
+  is compared, so A fails, B fails, A fails asks nothing.
 - `record --words` ties a rule to words in your message, but the instructions Claude gets never name
   that option, so do not expect Claude to use it. They also do not say when to choose `--check` and
   when `--until`. When you give no reason, `why` says `not given`: the plugin makes none up.

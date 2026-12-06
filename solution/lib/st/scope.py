@@ -247,7 +247,8 @@ def related(new, existing):
 
 
 class Seen:
-    """Rule IDs already given to one agent of one session. Holds IDs only."""
+    """What one agent of one session was already given: rule IDs, the name of a program that failed, and
+    for the last command that failed 12 characters of a keyed hash. Never a word of a command or a prompt."""
 
     def __init__(self, session, agent):
         base = os.environ.get("CLAUDE_PLUGIN_DATA") or os.path.join(tempfile.gettempdir(), "still-true")
@@ -288,6 +289,23 @@ class Seen:
         known = self.ids()
         if item in known:
             self.path.write_text(json.dumps(sorted(known - {item})))
+
+    def failed_again(self, mark):
+        """Note that the command with this mark failed. True when it is the second failure in a row, once.
+        Only the last failed command is kept: `again:` after one failure, `told:` once Claude was asked."""
+        known = self.ids()
+        rest = {item for item in known if not item.startswith(("again:", "told:"))}
+        if "again:" + mark in known:
+            self.replace(rest | {"told:" + mark})
+            return True
+        if "told:" + mark not in known:
+            self.replace(rest | {"again:" + mark})
+        return False
+
+    def worked(self, mark):
+        """The command with this mark ran through: its failures no longer count."""
+        for item in ("again:" + mark, "told:" + mark):
+            self.discard(item)
 
     def forget_session(self):
         for path in self.folder.glob(self.prefix + "*.json"):
