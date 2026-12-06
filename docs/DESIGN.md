@@ -625,6 +625,56 @@ Each has the main session's default. Read strictly, the rule says "no block" for
 - Not run: any Claude session, capture or end-to-end run. `docs/DEMO.md` uses the line of row A3,
   which blocks as before.
 
+## Block 4, N3: deny matching (6 Dec 18:24)
+What the developer asked for, each as a test first in `tests/test_forms.py`.
+
+- **A tool alone.** A ban on `npm`, `pnpm`, `yarn` or `bun` with no further word matches that tool as
+  typed. Before, `pnpm test` was first rewritten to "run the script test" (`npm run test`) and so
+  matched a ban on `npm`. A ban on a script still covers every tool.
+- **The replacement.** A command passes when it starts with the replacement in one spelling
+  (`_spelled`): what stands in front is taken off (`CI=1`, `timeout 60`), options of a runner are
+  dropped (`uv run --frozen X` is `uv run X`), and the short form of a script is written out
+  (`pnpm build` is `pnpm run build`). The tool stays the one typed. This is asked one level down too
+  (inside `sh -c`, `eval`, `xargs`, `find -exec`), before the command is taken apart.
+- **Forms now read.** `xargs X` (its options skipped), `find -exec|-execdir|-ok X ;`, `eval "X"` and
+  `eval X`, `X` in backticks, `X` in `$( )` inside a double-quoted word, `npm --prefix dir run X`,
+  `npm -w pkg run X`, `npm run -w pkg X`, `yarn workspace pkg X`, `yarn workspaces foreach run X`,
+  `pnpm -F pkg X`, `pnpm --dir d X`. `xargs`, `eval` and `find` still count as themselves, for a ban
+  on one of them.
+- **Still passing.** `grep X`, `echo X`, `git commit -m 'X'`, a commit message in a heredoc.
+
+### Where a form cannot be read safely
+| Form | Falls to | Why |
+|---|---|---|
+| `eval "$CMD"`, `$RUNNER run X`, `echo X \| xargs npm run` | allow | the command is built at run time; the text does not hold it |
+| a script file, `source ./env.sh`, `cat cmds \| xargs -I{} sh -c '{}'` | allow | the commands are not in the text |
+| `watch X`, `parallel X`, `corepack pnpm X`, `npx concurrently 'X'` | allow | to an unknown program its arguments are data, as for `grep X`; not in this block's list |
+| `eval` or `sh -c` text with an unclosed quote | allow | the shell fails on it too; the rest of the line is still read |
+| a backtick or `$(` in quotes that never closes | allow | read as plain text, as before |
+| `xargs` with an unknown option that takes a value | allow | the value is read as the program |
+| backticks in a heredoc body with an unquoted delimiter | allow | not read; `$( )` there is read |
+| `git commit -m "drop \`X\`"` with unescaped backticks, `"$(X)"` | deny | the shell runs `X` inside double quotes |
+| `pnpm Y`, `yarn Y` with a first word the list of built-in subcommands does not know | deny, if a script `Y` is banned | unchanged; named in the README |
+
+### How it was checked
+- Tests first: 62 cases failed before the matcher changed. A second round found three faults of my
+  first change with probes and a comparison, each then written as a failing test (7 cases): `pnpm -w X`
+  was no longer caught (for pnpm `-w` takes no value), a ban on `xargs` or `eval` itself no longer
+  matched, and a `)` or quote inside a quoted `$( )` ended it too early, which could hide the command
+  after it. The end of a `$( )` is now found past quotes, backslashes and heredoc bodies.
+- Old matcher against new on 2,851 Bash commands of saved sessions and 21 bans: 2 denies lost, both a
+  ban on `npm` against `pnpm --version`, which is what was asked; 16 gained, each a real run of the
+  banned program inside a quoted `$( )`, `xargs` or `find -exec`. The rules-folder guard gave the same
+  answer on all 2,851.
+- Side effect: the list of files a command names now includes files named inside backticks, a quoted
+  `$( )`, and commands started by `xargs` and `find -exec`. So a rule tied to a file reaches those
+  commands too. The learn job is unchanged: it still stores only the first word of a part as typed.
+- 253 unit tests pass (228 before). Three tests send the same cases through the hook; the old matcher got 12 of
+  their 26 cases wrong.
+- Not run: any Claude session, capture or end-to-end run (`b4.py` E5 waits for the frozen version).
+- Not done, outside this block's list: `corepack`, `watch`, `npm i` as `npm install`, `git push -f`
+  as `--force`, prose in `--use`.
+
 ## Architecture
 `python3` standard library, tested with `/usr/bin/python3` (3.9.6). No network.
 

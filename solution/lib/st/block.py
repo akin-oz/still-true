@@ -49,17 +49,19 @@ def _delimiter(command, i):
 
 def _read(command):
     """Read a command line the way the shell does, as far as this plugin needs it.
-    Returns (parts, heredocs). `parts` are the commands between operators, as text, in order; an empty
-    one stands where two operators met. `heredocs` has one (first, last, open, expands, body) per heredoc:
-    the parts of the line that opened it, whether that line ended on a pipe or `&&`, whether the shell
-    expands `$( )` in the body, and the body.
+    Returns (parts, heredocs, nested). `parts` are the commands between operators, as text, in order; an
+    empty one stands where two operators met. `nested` holds the text inside each pair of backticks and
+    inside each `$( )` of a double-quoted word: the shell runs those too, and in `parts` only `` or `$()`
+    is left where they stood. `heredocs` has one (first, last, open, expands, body) per heredoc: the parts
+    of the line that opened it, whether that line ended on a pipe or `&&`, whether the shell expands
+    `$( )` in the body, and the body.
     - A heredoc body is data. It is taken out of the command and never split into commands here.
     - `2>&1`, `>&2`, `&>file` and `>|file` are redirections: their `&` and `|` separate nothing.
     - A backslash before a line break joins the two lines, outside quotes and inside double quotes.
     - A backslash before any other character keeps that character from being an operator or a quote.
     - `#` at the start of a word begins a comment that runs to the end of the line.
     Raises ValueError for a quote that is never closed."""
-    parts, heredocs, current, quote = [], [], "", ""
+    parts, heredocs, nested, current, quote = [], [], [], "", ""
     waiting, line_start, arithmetic, after_pipe = [], 0, 0, False
     i, end = 0, len(command)
     while i < end:
@@ -70,6 +72,12 @@ def _read(command):
                     current += command[i:i + 2]
                 i += 2
                 continue
+            if quote == '"' and (char == "`" or (command.startswith("$(", i) and not command.startswith("$((", i))):
+                stop = command.find("`", i + 1) + 1 if char == "`" else _closing(command, i + 2)
+                if stop > 0:
+                    nested.append(command[i + 1:stop - 1] if char == "`" else command[i + 2:stop - 1])
+                    current, i = current + ("``" if char == "`" else "$()"), stop
+                    continue
             current += char
             if char == quote:
                 quote = ""
@@ -82,6 +90,11 @@ def _read(command):
             continue
         if char in "'\"":
             quote, current, i = char, current + char, i + 1
+            continue
+        if char == "`" and command.find("`", i + 1) != -1:
+            stop = command.find("`", i + 1)
+            nested.append(command[i + 1:stop])
+            current, i = current + "``", stop + 1
             continue
         if char == "#" and (not current or current[-1] in " \t"):
             stop = command.find("\n", i)
@@ -134,7 +147,46 @@ def _read(command):
     if quote:
         raise ValueError("unclosed quote")
     parts.append(current)
-    return parts, heredocs
+    return parts, heredocs, nested
+
+
+def _closing(text, i):
+    """Where the `$(` that opened just before `i` ends: the place after its `)`, or 0 when it never closes.
+    A `)` inside quotes, after a backslash, in a heredoc body or in a `$( )` further in does not end it."""
+    depth, quote, waiting, end = 1, "", [], len(text)
+    while i < end:
+        char = text[i]
+        if char == "\\" and quote != "'":
+            i += 2
+        elif quote == "'":
+            quote, i = ("" if char == "'" else quote), i + 1
+        elif text.startswith("$(", i) and not text.startswith("$((", i):
+            i = _closing(text, i + 2)
+            if not i:
+                return 0
+        elif quote:
+            quote, i = ("" if char == '"' else quote), i + 1
+        elif char in "'\"":
+            quote, i = char, i + 1
+        elif text.startswith("<<<", i):
+            i += 3
+        elif text.startswith("<<", i):
+            word, i, strip, _ = _delimiter(text, i + 2)
+            waiting += [(word, strip)] if word else []
+        elif char == "\n" and waiting:
+            i += 1
+            for word, strip in waiting:
+                while i < end:
+                    stop = text.find("\n", i)
+                    line, i = (text[i:], end) if stop == -1 else (text[i:stop], stop + 1)
+                    if (line.lstrip("\t") if strip else line) == word:
+                        break
+            waiting = []
+        else:
+            depth, i = depth + {"(": 1, ")": -1}.get(char, 0), i + 1
+            if not depth:
+                return i
+    return 0
 
 
 # Shells that run what they are fed when they are started without a script of their own.
@@ -188,12 +240,19 @@ def _segments(command, bodies=True, depth=0):
     - the command line starts a shell that takes its script from its input (`bash <<EOF`,
       `cat <<EOF | sh`): the body is a script and its commands are read;
     - the delimiter is not quoted: the shell runs each `$( ... )` in the body, so those are read.
-    With `bodies` off nothing of any body is read. Raises ValueError for a command that cannot be read."""
-    parts, heredocs = _read(command)
+    What stands inside backticks, or inside `$( )` in a double-quoted word, runs as well and is read.
+    With `bodies` off nothing of any body, backtick or quoted `$( )` is read: only the commands as typed.
+    Raises ValueError for a command that cannot be read."""
+    parts, heredocs, nested = _read(command)
     segments = [shlex.split(part) for part in parts if part.strip()]
-    if not (bodies and heredocs and depth < 3):
+    if not bodies or depth >= 3:
         return segments
-    script = any(_takes_its_script_from_input(segment) for segment in segments)
+    for inner in nested:
+        try:
+            segments += _segments(inner, True, depth + 1)
+        except ValueError:
+            pass                            # not shell that can be read: skipped, the rest is still read
+    script = heredocs and any(_takes_its_script_from_input(segment) for segment in segments)
     for _, _, _, expands, body in heredocs:
         if script:
             segments += _segments(body, True, depth + 1)
@@ -211,13 +270,21 @@ RUN_WORD = {"uv": ("run",), "poetry": ("run",), "pipenv": ("run",), "pdm": ("run
 DIRECT = {"npx", "bunx", "pipx", "uvx"}
 # Options of those runners that take a value, so the value is not read as the program.
 VALUED = {"--with", "--python", "-p", "--project", "--directory", "--extra", "--group", "--env-file", "--package",
-          "--filter", "-C", "--cwd"}
+          "--filter", "-F", "-C", "--cwd", "--dir", "--prefix", "-w", "--workspace"}
+XARGS_VALUED = {"-n", "-I", "-P", "-L", "-s", "-d", "-E", "-a", "-J", "-R", "-S", "--max-args", "--max-procs",
+                "--max-lines", "--max-chars", "--delimiter", "--arg-file"}
+FIND_RUNS = {"-exec", "-execdir", "-ok", "-okdir"}
 PYTHON = re.compile(r"(?:python|pypy)[0-9.]*\Z|py\Z")
 
 
-def _skip_options(tokens):
+# For pnpm `-w` is --workspace-root and takes no value; for npm and npx it names a package.
+NOT_VALUED = {"pnpm": {"-w"}}
+
+
+def _skip_options(tokens, tool=""):
+    plain = NOT_VALUED.get(tool, ())
     while tokens and tokens[0].startswith("-"):
-        tokens = tokens[2:] if tokens[0] in VALUED else tokens[1:]
+        tokens = tokens[2:] if tokens[0] in VALUED and tokens[0] not in plain else tokens[1:]
         if tokens and tokens[0] == "--":
             return tokens[1:]
     return tokens
@@ -227,12 +294,12 @@ def _strip_runner(tokens):
     """`uv run X`, `poetry run X`, `npx X`, `python -m X` all run X. Returns the inner command, or None."""
     name = tokens[0].rsplit("/", 1)[-1]
     if name in RUN_WORD:
-        rest = _skip_options(tokens[1:])
+        rest = _skip_options(tokens[1:], name)
         if rest and rest[0] in RUN_WORD[name]:
-            return _skip_options(rest[1:]) or None
+            return _skip_options(rest[1:], name) or None
         return None
     if name in DIRECT:
-        return _skip_options(tokens[1:]) or None
+        return _skip_options(tokens[1:], name) or None
     if PYTHON.match(name):
         rest = tokens[1:]
         while rest and rest[0].startswith("-") and rest[0] not in ("-m", "-c"):
@@ -267,8 +334,33 @@ def _peel(tokens):
     return tokens
 
 
-def _unwrap(tokens, depth=0):
-    """Yield the token lists that really run, after env, wrappers, runners and `sh -c`."""
+def _after_options(tokens, valued):
+    while tokens and tokens[0].startswith("-") and tokens[0] != "--":
+        tokens = tokens[2:] if tokens[0] in valued else tokens[1:]
+    return tokens[1:] if tokens[:1] == ["--"] else tokens
+
+
+def _find_runs(tokens):
+    """The commands a `find` starts: what stands between `-exec` (or `-execdir`, `-ok`) and its `;` or `+`."""
+    runs, i = [], 1
+    while i < len(tokens):
+        if tokens[i] in FIND_RUNS:
+            end = i + 1
+            while end < len(tokens) and tokens[end] not in (";", "+"):
+                end += 1
+            runs, i = runs + [tokens[i + 1:end]], end
+        i += 1
+    return [run for run in runs if run]
+
+
+def _unwrap(tokens, depth=0, typed=False, skip=None):
+    """Yield the token lists that really run, after env, wrappers, runners, `sh -c`, `eval`, `xargs` and
+    `find -exec`. `eval`, `xargs` and `find` are given too, after what they start, so a ban on one of them
+    holds. With `typed` the words stay as typed; without it script forms get one spelling (`_normal`).
+    `skip` is asked about each command before it is taken apart: one it accepts is left out whole.
+    Raises ValueError when a `sh -c` or `eval` string cannot be read."""
+    if skip and skip(tokens):
+        return
     while tokens:
         tokens = _peel(tokens)
         inner = _strip_runner(tokens) if tokens else None
@@ -277,13 +369,51 @@ def _unwrap(tokens, depth=0):
         tokens = inner
     if not tokens:
         return
-    if tokens[0].rsplit("/", 1)[-1] in SHELLS and depth < 3:
-        for i, token in enumerate(tokens[1:], 1):
-            if token.startswith("-") and "c" in token and i + 1 < len(tokens):
-                for inner in _segments(tokens[i + 1]):
-                    yield from _unwrap(inner, depth + 1)
+    name = tokens[0].rsplit("/", 1)[-1]
+    if depth < 3:
+        script = None
+        if name in SHELLS:
+            for i, token in enumerate(tokens[1:], 1):
+                if token.startswith("-") and "c" in token and i + 1 < len(tokens):
+                    script = tokens[i + 1]
+                    break
+        elif name == "eval" and len(tokens) > 1:
+            script = " ".join(tokens[1:])
+        if script is not None:
+            for inner in _segments(script):
+                yield from _unwrap(inner, depth + 1, typed, skip)
+            if name in SHELLS:
                 return
-    yield _normal(tokens)
+        if name == "xargs":
+            inner = _after_options(tokens[1:], XARGS_VALUED)
+            if inner:
+                yield from _unwrap(inner, depth + 1, typed, skip)
+        if name == "find":
+            for inner in _find_runs(tokens):
+                yield from _unwrap(inner, depth + 1, typed, skip)
+    yield ([name] + tokens[1:]) if typed else _normal(tokens)
+
+
+def _spelled(tokens):
+    """One spelling for a command as typed, to tell whether it is the replacement a rule names: what
+    stands in front of it is taken off, options of a runner are dropped (`uv run --frozen X` is
+    `uv run X`) and the short form of a script is written out (`pnpm build` is `pnpm run build`).
+    The tool stays the one that was typed."""
+    tokens = _peel(tokens)
+    if not tokens:
+        return tokens
+    name = tokens[0].rsplit("/", 1)[-1]
+    if name in RUN_WORD:
+        rest = _skip_options(tokens[1:], name)
+        if rest and rest[0] in RUN_WORD[name]:
+            return [name, rest[0]] + _skip_options(rest[1:], name)
+    if name in DIRECT:
+        return [name] + _skip_options(tokens[1:], name)
+    if name in RUNNERS:
+        normal = _normal([name] + tokens[1:])
+        if normal[:2] == ["npm", "run"]:
+            return [name] + normal[1:]
+    return [name] + tokens[1:]
 
 
 def _normal(tokens):
@@ -295,9 +425,13 @@ def _normal(tokens):
         return out + rest
     if tokens[0] in RUNNERS:
         # One spelling for "run the project's script X", whichever tool and form: `pnpm run X`, `yarn X`, `npm test`.
-        rest = _skip_options(tokens[1:])
+        rest = _skip_options(tokens[1:], tokens[0])
+        if tokens[0] == "yarn" and len(rest) >= 3 and rest[0] == "workspace":
+            return _normal(["yarn"] + rest[2:])                 # `yarn workspace web X`
+        if tokens[0] == "yarn" and rest[:2] == ["workspaces", "foreach"]:
+            return _normal(["yarn"] + rest[2:])
         if len(rest) >= 2 and rest[0] in ("run", "run-script"):
-            return ["npm", "run"] + rest[1:]
+            return ["npm", "run"] + _skip_options(rest[1:], tokens[0])
         if rest and tokens[0] == "npm" and rest[0] in NPM_SCRIPT_WORDS:
             return ["npm", "run", NPM_SCRIPT_WORDS[rest[0]]] + rest[1:]
         if (rest and tokens[0] != "npm" and rest[0] not in BUILT_IN and rest[0] not in ("run", "run-script")
@@ -306,11 +440,15 @@ def _normal(tokens):
     return tokens
 
 
-def _runs(banned, tokens):
-    """The program and subcommand must match in order; later banned flags may sit anywhere after them."""
+def _runs(banned, typed):
+    """The program and subcommand must match in order; later banned flags may sit anywhere after them.
+    `typed` is one command from `_unwrap(..., typed=True)`. A ban on a script covers every tool that runs
+    scripts (`pnpm X` for a ban on `npm run X`). A ban on such a tool alone (`npm`) is a ban on that tool
+    as typed, not on the others."""
     banned = next(_unwrap(list(banned)), None) or _normal(list(banned))
     head = [t for t in banned if not t.startswith("-")]
     flags = [t for t in banned if t.startswith("-")]
+    tokens = typed if len(head) == 1 and head[0] in RUNNERS else _normal(typed)
     words = [t for t in tokens if not t.startswith("-")]
     if words[:len(head)] != head:
         return False
@@ -360,7 +498,7 @@ def touches_rules(command):
         return False
     try:
         runs = [run for segment in _segments(command) for run in _unwrap(segment)]
-        parts, heredocs = _read(command)
+        parts, heredocs, _ = _read(command)
         for first, last, open_line, _, body in heredocs:
             # A heredoc that names the folder counts, unless everything on its line only passes its input
             # on (`cat > notes.md <<EOF`). A program that runs its input, `python3 - <<EOF`, may change it.
@@ -441,19 +579,26 @@ def _as_typed(tokens):
 
 def matches(banned_list, command, instead=""):
     """True when any banned command runs. An unreadable command is allowed.
-    `instead` is the command the rule says to use: a part of the command line that starts with it,
-    as typed, is let through even when it wraps the banned command (`uv run X` for a ban on X)."""
+    `instead` is the command the rule says to use: a command that starts with it, in any spelling of the
+    same command (`_spelled`), is let through even when it wraps the banned one (`uv run X` for a ban on X).
+    That holds one level down too: inside `sh -c`, `eval`, `xargs` and `find -exec`."""
     try:
         segments = _segments(command)
-        allowed = shlex.split(instead) if instead else []
     except ValueError:
-        try:
-            segments, allowed = _segments(command), []
-        except ValueError:
-            return False
+        return False
+    try:
+        allowed = _spelled(shlex.split(instead)) if instead else []
+    except ValueError:
+        allowed = []
+
+    def is_the_replacement(tokens):
+        return bool(allowed) and _spelled(tokens)[:len(allowed)] == allowed
+
     for segment in segments:
-        if allowed and _peel(segment)[:len(allowed)] == allowed:
-            continue
-        if any(_runs(banned, run) for run in _unwrap(segment) for banned in banned_list if banned):
+        try:
+            runs = list(_unwrap(segment, typed=True, skip=is_the_replacement))
+        except ValueError:
+            continue                        # a `sh -c` or `eval` string the shell could not read either
+        if any(_runs(banned, run) for run in runs for banned in banned_list if banned):
             return True
     return False

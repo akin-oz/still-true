@@ -200,15 +200,32 @@ hand-started hook of the installed copy were checked), Windows, and projects wit
   as `git checkout -- .`.
 - A rule tied to a file arrives when the file is read, first edited, or named in a shell command, not
   when Claude only thinks about it. A script that changes the file without naming it is not seen.
-- A blocked command can still run if it is written in a form the matcher cannot read, for example
-  built from variables at run time, started by `xargs` or `find -exec`, inside a script file, or as
-  `npm --prefix web run X` or `yarn workspace web X` (checked: these five are not caught). Claude
-  is told of each block at session start, which is advice, not a block.
+- How a block on a command `X` is matched. Denied, besides `X` as typed: `X` behind `env`, `sudo`,
+  `timeout` and the like, in `sh -c`, after `xargs`, in `find -exec`, in `eval "X"`, inside backticks,
+  inside `$( )` (also in a double-quoted word), and a script run in another folder or package
+  (`npm --prefix dir run X`, `npm -w pkg run X`, `yarn workspace pkg X`, `pnpm -F pkg X`).
+  A command that only mentions `X` passes: `grep X`, `echo X`, a commit message in single quotes.
+  Where the plugin cannot read which command will run, it lets the command through, because a wrong
+  block costs more than a miss. That is the case for (checked):
+  - a command built at run time: `eval "$CMD"`, `$RUNNER run X`, `echo X | xargs npm run`;
+  - a command inside a script file, or one started by a program the plugin does not know as a
+    starter (`watch X`, `parallel X`, `corepack pnpm X`, `npx concurrently 'X'`);
+  - an `eval` or `sh -c` text with a quote that never closes (the shell fails on it too), and a
+    backtick or `$(` that never closes;
+  - `xargs` with an option the plugin does not know that takes a value.
+  One case falls the other way: a double-quoted text with `X` in backticks or `$( )`, such as
+  `git commit -m "drop `X`"`, is denied, because the shell runs `X` there. Write it in single quotes.
+  Claude is told of each block at session start, which is advice, not a block.
+- A block on a tool alone (`npm`) matches that tool as typed, not `pnpm`, `yarn` or `bun`. A block on
+  a script (`npm run X`) matches every tool that runs it (`pnpm X`, `yarn X`).
+- The command a rule says to use instead always runs when a command starts with it, in any spelling
+  of the same command: `uv run --frozen pytest` for "use `uv run pytest`", `pnpm build` for "use
+  `pnpm run build`". The tool must be the one named: `yarn build` is not `pnpm run build`.
 - The body of a heredoc is read as data: nothing in it is blocked, named as a file or kept. Two
   cases are read as commands, because the shell runs them: a body fed to a shell (`bash <<EOF`,
   `cat <<EOF | sh`, `su`, `sudo -i`, `source /dev/stdin`), and `$( )` in a body whose delimiter is
   not quoted. Not caught (checked): a body that another program runs, such as `python3 - <<EOF`
-  calling the command; a command in backticks; `$( )` inside a double-quoted word.
+  calling the command; a command in backticks inside a heredoc body.
 - After `pnpm`, `yarn` or `bun`, a first word that is not one of the tool's own subcommands in the
   plugin's list is read as a script name. So a block on `npm run X` also blocks `pnpm X`; if `X` is a
   subcommand the list does not know, that is a false block. `bun test` and `bun build` are never read as
