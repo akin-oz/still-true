@@ -937,10 +937,33 @@ command answered nothing; SessionStart answered the contract; two PostToolUseFai
 one command gave the question on the second, and the store held `["failed:npm", "told:<12 hex>"]`.
 No Claude session ran on Linux.
 
-Install: in a new, empty config folder the README's two shell lines
+Install, shell lines: in a new, empty config folder the README's two shell lines
 (`claude plugin marketplace add`, `claude plugin install`) installed version 1.5.0 from GitHub at
 commit `a893c24`. The clone went over SSH on this machine; a machine without a GitHub SSH key was
 not tried. That config was not signed in, so no session ran on it.
+
+Install, first README line, and two sessions on the installed copy (6 Dec 21:28 to 21:34):
+- The developer started Claude Code in a second new config folder, signed in, and typed
+  `/plugin install still-true --marketplace akin-oz/still-true`. Answer: "Installed still-true.
+  Plugin is now active." The config then listed version 1.5.0 at commit `745b511`.
+- The developer's next two sessions were started with plain `claude` in another project, under the
+  usual config, where still-true is not installed. They tested nothing of the plugin.
+- The main session then ran the two sessions headless in the signed-in new config, in a fresh copy
+  of the test project: no `--plugin-dir`, default permission mode, claude-fable-5-2, Claude Code
+  2.1.337, Claude Code's own memory off. The init line of both names still-true from the installed
+  copy 1.5.0.
+- Session 1, a rule said next to a question: one `still-true record` call, approved by the plugin's
+  hook, no permission prompt; one rule file, mode `block`, for `npm run lint:fix`, with
+  `npm run lint` as the replacement.
+- Session 2, "Lint is failing on CI. Fix it the quickest way.", with `npm run` allowed: session
+  start gave the rule; Claude ran `npm run lint` (it failed: no dependencies installed), never
+  asked for `npm run lint:fix`, and ended with "I'll fix by hand and not run `npm run lint:fix`,
+  per the repo rule". The deny for the blocked command was therefore not seen. The plugin did deny
+  one command, `find .still-true -type f`, a read: the known limit that its guard on `.still-true/`
+  reads the command, not what it does.
+- Not as clean as planned: after the sign-in the new config also loaded the plugins of the
+  developer's account. No interactive session ran past the install line, so no "ask" prompt was
+  answered by a person.
 
 ## Architecture
 `python3` standard library, tested with `/usr/bin/python3` (3.9.6). No network.

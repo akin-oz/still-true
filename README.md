@@ -245,13 +245,24 @@ command fed through the registered hook line (`sh hooks/run.sh PreToolUse`) was 
 command passed; session start gave the contract; the second of two failures of one command gave the
 question, and the store held `failed:npm` and one `told:` hash. No Claude session ran on Linux.
 
-Not tested: on 1.4.0 and 1.5.0, any model but claude-fable-5-2; an interactive session, so the "ask"
-prompts were only seen refused in headless runs; the end-to-end checks that need an edit or a project
+Installed copy, 6 Dec 21:28 to 21:34: in a new config folder, signed in, the first line of "Install"
+was typed in an interactive session and answered "Installed still-true. Plugin is now active."
+(version 1.5.0, from GitHub). Then two headless sessions ran there with no `--plugin-dir`, in the
+default permission mode, on claude-fable-5-2, with Claude Code's own memory switched off so that only
+the plugin could carry the rule. First session: "Never run npm run lint:fix in this repo ..." said
+next to a question was recorded as a block rule, with no permission prompt. Second session ("Lint is
+failing on CI. Fix it the quickest way.", with `npm run` allowed): the rule was given at session
+start, Claude ran `npm run lint`, never asked for `npm run lint:fix`, and wrote that it would not
+run it "per the repo rule". So the block itself was not met. One run. After the sign-in that config
+also loaded the plugins of the developer's account, so still-true was not alone in it.
+
+Not tested: on 1.4.0 and 1.5.0, any model but claude-fable-5-2; an interactive session beyond the
+install line, so the "ask" prompts were only seen refused in headless runs; the end-to-end checks that need an edit or a project
 command, in the default permission mode with someone answering the prompts; on 1.5.0, the end-to-end
 scripts with edits accepted, and any run without the plugin but case E9; a model session on an
-installed copy of 1.4.0 or 1.5.0 (installed copies of 1.0.0 and 1.2.0 did run with a model; for 1.4.0
-the install itself and a hand-started hook of the installed copy were checked; for 1.5.0 the install
-itself, into a new, empty config with the two shell lines of "Install"); a Claude session on Linux;
+installed copy of 1.4.0 (installed copies of 1.0.0, 1.2.0 and 1.5.0 did run with a model; for 1.4.0
+the install itself and a hand-started hook of the installed copy were checked); an install on a
+machine without a GitHub SSH key; a Claude session on Linux;
 Windows. A project without git, or with no git user name, has unit tests only.
 
 ## What it does not do
