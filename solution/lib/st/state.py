@@ -155,6 +155,18 @@ def _anchor(pattern):
     return "/".join(part for part in parts if part not in ("", "."))
 
 
+def places(paths):
+    """The fixed start of each path pattern, as `from_paths` would tie a rule to it."""
+    found = [_anchor(one) for given in paths for one in scope.braces(given)]
+    return [place for place in found if place]
+
+
+def scripts(commands):
+    """The package scripts a list of commands runs, as `implied` reads them."""
+    return [command[2] for command in commands
+            if len(command) >= 3 and command[0] in ("npm", "pnpm", "yarn", "bun") and command[1] == "run"]
+
+
 def from_paths(paths, root):
     """The check a rule for files gets when it is recorded: the place it is tied to must still be there.
     Only when every pattern has a fixed start and at least one of those places exists now, so a rule about

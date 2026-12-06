@@ -130,6 +130,84 @@ def _split(value):
     return [part.strip() for part in (value or "").split(",") if part.strip()]
 
 
+KEPT = ("paths", "words", "runs", "use", "check", "until")
+
+
+def _condition(condition):
+    """A stored check or end condition as it is written on the command line: `tag:v2`."""
+    if not isinstance(condition, dict) or len(condition) != 1:
+        return str(condition)
+    (kind, value), = condition.items()
+    return "%s:%s" % (kind, ",".join(map(str, value)) if isinstance(value, list) else value)
+
+
+def _as_given(kept):
+    """What is kept, as the texts it was once given in, for the secret check."""
+    texts = [str(item) for name in ("paths", "words") for item in kept.get(name) or []]
+    texts += [" ".join(map(str, command)) for command in kept.get("runs") or []]
+    texts += [_condition(item) for name in ("check", "until") for item in kept.get(name) or []]
+    return texts + [str(kept.get("use") or "")]
+
+
+def _kept(old, args):
+    """What a replacement takes over from the rule it replaces: each field of KEPT that the new record
+    does not give. A field that is given wins, also when it is given empty. A blocked command (`--not`)
+    is never taken over: whether a block goes on is said anew each time."""
+    scope_old, given = old.get("scope"), vars(args)
+    scope_old = scope_old if isinstance(scope_old, dict) else {}
+    kept = {name: scope_old.get(name) for name in ("paths", "words", "runs")}
+    kept.update({name: old.get(name) for name in ("use", "check", "until")})
+    return {name: value for name, value in kept.items()
+            if given.get(name) is None and value and _has_its_shape(name, value)}
+
+
+def _has_its_shape(name, value):
+    """A field of a stored rule is taken over only in the shape `record` writes it in."""
+    def texts(items):
+        return isinstance(items, list) and all(isinstance(item, str) for item in items)
+    if name == "use":
+        return isinstance(value, str)
+    if name == "runs":
+        return isinstance(value, list) and all(texts(command) and command for command in value)
+    if name in ("check", "until"):
+        return isinstance(value, list) and all(
+            isinstance(item, dict) and len(item) == 1 and all(
+                isinstance(key, str) and (isinstance(inner, str) or texts(inner)) for key, inner in item.items())
+            for item in value)
+    return texts(value)
+
+
+def _own_checks(old, banned, runs, paths):
+    """The checks of the old rule that still say something about the new one. A check that came from the
+    old rule's files or script (the folder of `--paths`, the script of a command) goes when the new rule
+    no longer has that folder or script; `record` works it out again from what the new rule has."""
+    scope_old = old.get("scope") or {}
+    places_was, places_now = state.places(scope_old.get("paths") or []), state.places(paths)
+    scripts_was = state.scripts((scope_old.get("commands") or []) + (scope_old.get("runs") or []))
+    scripts_now = state.scripts(banned + runs)
+    kept = []
+    for condition in old.get("check") or []:
+        kind, value = next(iter(condition.items())) if isinstance(condition, dict) and condition else ("", "")
+        if kind == "path" and value in places_was and value not in places_now:
+            continue
+        if (kind == "any-path" and isinstance(value, list) and set(value) <= set(places_was)
+                and not set(value) <= set(places_now)):
+            continue
+        if kind == "script" and value in scripts_was and value not in scripts_now:
+            continue
+        kept.append(condition)
+    return kept
+
+
+def _said_kept(old_id, kept):
+    words = {"paths": lambda v: "files matching " + ", ".join(v), "words": lambda v: "tasks that mention " + ", ".join(v),
+             "runs": lambda v: "running " + ", ".join(" ".join(c) for c in v), "use": lambda v: "use " + v,
+             "check": lambda v: "check " + ", ".join(_condition(c) for c in v),
+             "until": lambda v: "until " + ", ".join(_condition(c) for c in v)}
+    return "Kept from %s: %s. Give a field again to change it; an empty value clears it." % (
+        old_id, "; ".join(words[name](kept[name]) for name in KEPT if kept.get(name)))
+
+
 def retire(root, rule_id, why):
     """Move one rule to .still-true/retired/ with who retired it, when and why. Raises Refused first."""
     if not why or len(why) > LIMIT or any(ord(c) < 32 for c in why):
@@ -172,7 +250,8 @@ def applies(scope):
 
 
 def record(root, args):
-    """Add or replace one rule. Returns the lines to print. Raises Refused before any write."""
+    """Add or replace one rule. Returns the lines to print. Raises Refused before any write.
+    A rule that replaces another keeps from it every field of KEPT that it is not given (`_kept`)."""
     inputs = [args.rule, args.why, args.quote, args.paths, args.words, args.use, args.retire_line]
     inputs += (args.banned or []) + (args.runs or []) + (args.check or []) + (args.until or [])
     for value in filter(None, inputs):
@@ -197,6 +276,13 @@ def record(root, args):
     if reason:
         raise Refused("Not recorded: %s. Nothing was written. Never record the value itself. If the rule is "
                       "worth keeping, record it again without the value: say what it is for, not what it is." % reason)
+    kept = _kept(old, args) if old else {}
+    if kept:
+        # What is taken over is written again, so it passes the same check as what is given.
+        if guard.find_secret(_as_given(kept), root):
+            raise Refused("Not recorded: a value that would be kept from rule %s looks like a secret. Nothing "
+                          "was written. Give --paths, --words, --runs, --use, --check and --until again, "
+                          "without the value." % old["id"])
 
     if args.duplicate:
         if args.duplicate not in by_id:
@@ -209,8 +295,12 @@ def record(root, args):
         raise Refused("A rule with this text already exists.")
     banned = [command.split() for command in args.banned or [] if command.split()]
     runs = [command.split() for command in args.runs or [] if command.split()]
+    runs = [list(command) for command in kept["runs"]] if "runs" in kept else runs
+    words = list(kept["words"]) if "words" in kept else _split(args.words)
+    use = kept["use"] if "use" in kept else args.use or ""
     # After the secret check, so that a pattern can be named in the refusal.
     paths = [scope.from_root(root, pattern) for pattern in scope.split_patterns(args.paths)]
+    paths = list(kept["paths"]) if "paths" in kept else paths
     for pattern in paths:
         reason = scope.cannot_match(pattern)
         if reason:
@@ -243,7 +333,14 @@ def record(root, args):
         if any(re.search(r"^@|\s@[~./]|<!--|-->", value or "") for value in (args.rule, args.why)):
             raise Refused("A rule written into CLAUDE.md cannot start an import or a comment.")
 
-    checks = parse_conditions(args.check)
+    # With --replaces an empty --check or --until clears the field; on a new rule it is still refused.
+    given = {name: [value for value in vars(args)[name] or [] if value or not old] for name in ("check", "until")}
+    checks, until = parse_conditions(given["check"]), parse_conditions(given["until"])
+    if "check" in kept:
+        checks = _own_checks(old, banned, runs, paths)
+        kept["check"] = list(checks)
+    if "until" in kept:
+        until = list(kept["until"])
     # What the rule is tied to must still be there: the script it blocks or is about, the place its files are in.
     derived = state.implied(banned + runs, root) + state.from_paths(paths, root)
     checks += [condition for condition in derived if condition not in checks]
@@ -254,12 +351,11 @@ def record(root, args):
         "when": time.strftime("%Y-%m-%d"),
         "session": session,
         "source": args.source, "quote": args.quote,
-        "scope": {"commands": banned, "paths": paths, "words": _split(args.words), "runs": runs},
-        "applies": applies({"commands": banned, "paths": paths, "words": _split(args.words),
-                            "runs": runs}),
+        "scope": {"commands": banned, "paths": paths, "words": words, "runs": runs},
+        "applies": applies({"commands": banned, "paths": paths, "words": words, "runs": runs}),
         "mode": "block" if banned else "tell",
-        "use": args.use or "",
-        "check": checks, "until": parse_conditions(args.until),
+        "use": use,
+        "check": checks, "until": until,
         "replaced": history,
     }
 
@@ -273,6 +369,8 @@ def record(root, args):
         if path.is_file():
             path.unlink()
         said.append("It replaces %s; the old text is kept in the new file." % old["id"])
+        if any(kept.values()):
+            said.append(_said_kept(old["id"], kept))
     at = plain.index(args.retire_line) if args.retire_line else None
     if at is not None and at != mirror:
         end = "\r" if lines[at].endswith("\r") else ""

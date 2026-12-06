@@ -85,6 +85,12 @@ it in CLAUDE.md is removed.
   inside the project. If the project has its own executable named `still-true` in its root, `bin/` or
   `node_modules/.bin`, nothing is auto-approved.
 - **`record` may edit `CLAUDE.md`**, as described above: one line, old text kept, change reported.
+- **`record --replaces ID` keeps** from the old rule every one of these fields that the new record does
+  not give: `--paths`, `--words`, `--runs`, `--use`, `--check`, `--until`. A field that is given wins,
+  and an empty value (`--paths ''`) clears it. `record` prints what it kept. A check that came from
+  the old rule's folder or script goes when the new rule no longer has that folder or script, and is
+  worked out again. Not kept: a blocked command (`--not`). A reworded block rule without `--not` no
+  longer blocks, which is why the plugin asks you before such a replacement (see above).
 - **It denies** commands that a recorded correction or a "never run" line of the project's `CLAUDE.md` forbids,
   asks you before Claude removes or weakens such a line you did not name, and stops a file edit or a command once to show
   its rule first. It also denies Claude's own edits and shell changes to files under `.still-true/`, so a

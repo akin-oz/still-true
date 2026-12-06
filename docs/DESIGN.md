@@ -718,6 +718,31 @@ Not run: any Claude session, capture or end-to-end run. `record` changed (one ne
 `CLAUDE.md` asks for a rerun of `tests/capture/cases.json` after that: by the block method it waits
 for the frozen version. Not done: R8's "double stop", which is not in this block's list.
 
+## Block 6, N14: `--replaces` keeps what it is not given (6 Dec 18:54)
+Before, a rule that replaced another started empty: a reworded rule lost its folder, its words, its
+replacement, its checks and its end condition without a word. Tests first in
+`tests/test_replace_keeps.py` (14 cases failed before the code changed).
+
+- Kept from the old rule when the new record does not give the field: paths, words, runs, use,
+  check, until. Given wins. An empty value clears the field; for `--check` and `--until` that holds
+  only with `--replaces`, on a new rule an empty one is still refused.
+- `record` prints one line with what it kept, so the person and Claude see it.
+- Checks: the old rule's checks hold both what was given and what `record` worked out from its
+  files and script. A worked-out check (the fixed start of an old path pattern, the script of an old
+  command) is dropped when the new rule no longer has that folder or script, and worked out again.
+  Otherwise a stale rule that is given its new folder would stay stale. A check given by hand that
+  equals such a place is taken for a worked-out one.
+- What is kept passes the secret check again, as the texts it was once given in. A refusal names the
+  old rule, never the value.
+- A field of the old file that does not have the shape `record` writes is not kept.
+- Not kept, by the developer's list: the blocked command (`--not`). The mode follows: a block rule
+  reworded without `--not` becomes a rule that is only told. The hook already asks the person
+  before a replacement that lifts a block.
+- The contract text Claude gets is unchanged.
+
+287 unit tests pass (275 before). Not run: any Claude session, capture or end-to-end run. `record`
+changed, so `tests/capture/cases.json` runs again on the frozen version (Block 8).
+
 ## Architecture
 `python3` standard library, tested with `/usr/bin/python3` (3.9.6). No network.
 
