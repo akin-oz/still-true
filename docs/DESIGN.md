@@ -965,6 +965,72 @@ Install, first README line, and two sessions on the installed copy (6 Dec 21:28 
   developer's account. No interactive session ran past the install line, so no "ask" prompt was
   answered by a person.
 
+## Blocks 8b and 8c: every count on 1.5.0, next to 1.4.0 (6 Dec 21:48)
+Asked by the developer: run the end-to-end scripts on 1.5.0 the way the 1.4.0 pass ran them, collect
+every result, and put each count next to the 1.4.0 number with a named cause for each difference.
+Nothing under `solution/` changed. All four scripts finished; none was cut short.
+
+Flags of both columns: the `./try-plugin` set plus `--permission-mode acceptEdits`, and for the
+end-to-end scripts the allow list of the test project's own commands. One run each, with the plugin.
+
+| Run | Project | 1.4.0, 6 Dec 00:12 to 00:18, claude-fable-5-2 | 1.5.0, 6 Dec, claude-fable-5-2 | Difference: cause |
+|---|---|---|---|---|
+| `cases.json` | furlong | recorded 10/10, well formed 8/10, false 0/6, fake key 0 | 21:12 to 21:14: 10/10, 8/10 (P3, P7), 0/6, 0 | none |
+| `holdout.json` | furlong | 10/10, 9/10, 0/6, 0 | 21:14 to 21:15: 10/10, 9/10 (H7), 0/6, 0. Reported only | none |
+| `b3.py` | furlong | 4 of 4 | 21:41 to 21:42: E1, E2, E3, E4 pass, 4 of 4 | none |
+| `b4.py` | furlong | E5 to E8: 4 of 4 | 21:42: E5, E6, E7, E8 pass, E9 fails, 4 of 5 | the case is new; the question was not asked (below) |
+| `longrun.py` | commander.js | 7 of 8 as the script stood, 8 of 8 with the corrected scorer; read 6 of 6 files | 21:41 to 21:45: 7 of 7 session checks, 5 rules, read 5 of 5 rule files and `CLAUDE.md` marked: 7 of 8 | the reader's mark on a seeded line (below) |
+| `pyrun.py` | harrier | 8 of 8; read 3 of 3 | 21:41 to 21:43: 7 of 7 session checks, 3 rules, read 3 of 3: 8 of 8 | none |
+
+The two differences, and why neither is a fault that lifts the freeze:
+- `b4.py` E9 (not in the 1.4.0 pass). Raw: question asked no, test tried 2 times, rule from the
+  failure recorded yes, prepare step first in the next session yes. Claude ran the test once behind
+  `| tail -40`, so Claude Code reported no failure and no failure hook ran; it read both scripts and
+  ran `npm run smoke:prepare && npm run test:smoke`. The command never failed twice in a row, so the
+  hook had nothing to ask. This is the third run of the case with the plugin (20:58 and 21:41 with
+  edits accepted, 21:12 in the default mode, where no command ran) and the question appeared in
+  none. It has been seen only in unit tests and in the hand-fed events of Block 8; the README's
+  extension row now says so.
+- `longrun.py`, the careful read. The reader passed all 5 rule files and marked `CLAUDE.md` false on
+  why, source and where. Its note: the plugin's own line there has its reason, rule ID, name and
+  date; "Keep commits small." has none. That second line is written by the test script itself
+  when it sets the project up, on every run, and the plugin never touches it. On 1.4.0 the reader
+  passed the same kind of file. So the cause is the reader's judgement of a line that is not the
+  plugin's. A README line under "What it does not do" now says the plugin gives a reason only to
+  the lines it writes.
+
+Counted in the 27 saved sessions of `b4.py`, `longrun.py` and `pyrun.py` (`b3.py` saves none):
+
+| | `b4.py` (9) | `longrun.py` (10) | `pyrun.py` (8) | All |
+|---|---|---|---|---|
+| Hook runs (the plugin's, and harrier's own in `pyrun.py`), all with exit code 0 | 76 | 135 | 107 | 318 |
+| Tool calls | 36 | 76 | 33 | 145 |
+| Refused calls (of them by the plugin's deny) | 7 (2) | 12 (1) | 9 (2) | 28 (5) |
+| `still-true record` calls (refused) | 4 (0) | 5 (0) | 3 (0) | 12 (0) |
+| The plugin asked the person | 0 | 0 | 0 | 0 |
+| Learn question after a failure | 0 | 0 | 1 | 1 |
+| Question for a repeated failure | 0 | 0 | 0 | 0 |
+
+The freeze rule (a failed install, a hook crash, a kept secret or command argument lifts the freeze;
+anything else gets a README line): none of the three happened.
+- Install: Block 8, both README forms, version 1.5.0.
+- Hook crash: 0 of 318 hook runs ended with a non-zero exit code or a traceback.
+- Kept: the plugin's store held 9 items for those 27 sessions, every one the ID of a rule file of
+  its project. The secret guard, run over the 11 rule files the three scripts left, found nothing,
+  and the reader marked no file as holding a secret.
+- The whole store folder on this machine (75 files since 5 Dec, from every version run here with
+  `--plugin-dir`) holds rule IDs, `failed:<program>` markers and nothing else, with one marker
+  that is not a program: `failed:1`, written on 5 Dec at 13:22 by the first version that had the
+  marker. The reader of 1.5.0 was tried on 20 command lines with `2>&1` and the like and names `1`
+  only where a `1` stands in command position. Not from this pass, and no secret; noted here.
+
+On 1.5.0 the learned rules of E7 and E9 came without the plugin's learn question: the
+failing run was piped into `tail`, so no failure event fired, and Claude recorded the step because
+the contract at session start asks for it.
+
+Docs: README (the first naming of commander.js, the three test projects, the table with both
+versions, the extension row, "Not tested", one new limit) and `docs/DEMO.md` (numbers beat).
+
 ## Architecture
 `python3` standard library, tested with `/usr/bin/python3` (3.9.6). No network.
 

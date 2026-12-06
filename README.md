@@ -45,7 +45,7 @@ The brief counts features beyond the six jobs as a tie-break and gives four idea
 
 | Idea from the brief | Built? |
 |---|---|
-| Turn a command that keeps failing into an instruction | Yes, through Claude: when the same command fails a second time in a row in one agent's session, with no success of it in between, the plugin asks Claude once to record it as a rule (`--source failure --runs '<command>'`) if the cause is a lasting fact about the project, or else to stop retrying and tell you what is wrong. Like every failure rule it never blocks. What is missing: the plugin does not write the rule itself and does not check that Claude did. "The same command" is the same line as typed, so `npm test` and `npm test 2>&1 \| tail -5` are two commands. A failing command piped into `tail` ends with exit code 0 and is no failure to Claude Code. Lookups (`grep`, `test`, `ls`) are not counted. It has unit tests only: in the one model run (6 Dec) Claude did not repeat the failing command, so the question was never asked there. |
+| Turn a command that keeps failing into an instruction | Yes, through Claude: when the same command fails a second time in a row in one agent's session, with no success of it in between, the plugin asks Claude once to record it as a rule (`--source failure --runs '<command>'`) if the cause is a lasting fact about the project, or else to stop retrying and tell you what is wrong. Like every failure rule it never blocks. What is missing: the plugin does not write the rule itself and does not check that Claude did. "The same command" is the same line as typed, so `npm test` and `npm test 2>&1 \| tail -5` are two commands. A failing command piped into `tail` ends with exit code 0 and is no failure to Claude Code. Lookups (`grep`, `test`, `ls`) are not counted. The question has been seen only in unit tests. In the three model runs of its case (E9, 6 Dec) it was never asked: twice Claude did not repeat the failing command, and once, in the default permission mode, no command ran. |
 | Retire instructions that never matter | No. `still-true retire` runs only when you ask for it; the plugin does not track whether a rule was ever used. |
 | Replay a corrected moment with and without an instruction | No. |
 | Back an instruction with a check, such as a test or a lint rule | No. `--check` decides whether a rule still applies to the project; it does not test that the rule is followed. |
@@ -59,7 +59,10 @@ The brief counts features beyond the six jobs as a tie-break and gives four idea
 | `CLAUDE.md` in your project | Only for a rule recorded with `--retire-line`. One exact line is replaced by the new rule, its reason and its rule ID, keeping a list marker such as `- `. The old line is kept in a `<!-- still-true replaced: ... -->` comment under it. Replacing that rule rewrites the line; retiring it removes the line and leaves the comment. Each change is reported. Nothing else in the file changes, including line endings and file mode. | Yours to commit |
 | `$CLAUDE_PLUGIN_DATA/seen/` (or the temp folder) | Which rule IDs each agent of a session has already been shown. Which program last failed: the first word of the command as typed, like `npm` or `uv`, never an argument. A 12-character hash of the last failed command, keyed with the session ID, never the command text; it is marked `again` after one failure and `told` once Claude was asked about it. Someone who has the session ID and guesses the command can confirm the guess. Which block rules your current message named (rule IDs only). No prompt text, paths or command arguments. Session start removes the files of that session; the files of sessions that are over stay until the folder is cleaned. | No |
 
-Example from a test run on a copy of commander.js, with the name replaced and `session` left out:
+Example from a test run on a copy of commander.js, with the name replaced and `session` left out.
+commander.js is a third-party open-source project (MIT licence). The test runs work on a local clone
+with its remote removed, and nothing was sent upstream. "How it was tested" names the three test
+projects and why each was chosen.
 
 ```json
 {
@@ -144,8 +147,18 @@ session you are already running; the plugin's hooks are local Python.
 Unless a line says 1.5.0, a model run in this section was made on version 1.4.0 or earlier. Version
 1.5.0 changed how a shell command is read, how a block is matched, which `CLAUDE.md` lines block, path
 patterns and `record --replaces`, and it added the question for a command that keeps failing. On 1.5.0
-these ran: the unit tests (also on Linux), one pass of every script ("Pass on the frozen version
-1.5.0" below), and the two runs of case E9.
+these ran: the unit tests (also on Linux), every script once with edits accepted (the table with both
+versions below), the end-to-end scripts once more in the default permission mode, two sessions on an
+installed copy, and case E9 once without the plugin.
+
+The three test projects, and why each one:
+
+- furlong: the developer's own small TypeScript app. The capture sets, `b3.py`, `b4.py` and the demo
+  run on it.
+- commander.js: code the developer did not write, a third-party open-source project (MIT licence).
+  The long run uses a local clone; nothing was sent upstream.
+- harrier: the developer's own Python and TypeScript project, with `just`, `uv` and a generated
+  `CLAUDE.md` of 546 lines. `pyrun.py` and `harrier.json` use it.
 
 - `/usr/bin/python3 -B -m unittest discover -s tests`: 306 unit tests on Python 3.9, version 1.5.0.
   They cover the secret guard, the auto-approval, blocking and its false blocks, the shell reader,
@@ -181,7 +194,8 @@ these ran: the unit tests (also on Linux), one pass of every script ("Pass on th
   and in the next session the plugin stopped the first try once to show that rule, Claude ran the
   prepare step, and the test passed without failing. Without the plugin: no rule, and the next session
   needed five commands to get there. By the case's own pass mark (question asked and rule recorded)
-  both runs count as failed.
+  both runs count as failed. The case ran twice more with the plugin, in the two passes on 1.5.0
+  below, and the question was not asked there either.
 
 Models, as stamped in the saved run files. claude-opus-5-5: every run up to 13:50 on 5 Dec, which is the
 first capture runs, the first `holdout.json` run, `b4.py` and `longrun.py`; `b3.py` ran in those minutes
@@ -206,17 +220,29 @@ claude-fable-5-2, Claude Code 2.1.337. The scripts use the `./try-plugin` flags 
 | `tests/e2e/longrun.py` | 7 of 8 checks passed as the script stood; the read passed all 6 files. The failed check was the script's own fault: it counted a `grep` for the script name as a run of the smoke test. In the session the prepare step did run before the smoke test. The scorer is corrected (only commands that run the script count) and gives 8 of 8 on the same saved run |
 | `tests/e2e/pyrun.py` | 8 of 8 checks passed; the read passed all 3 rule files |
 
-No run without the plugin in this pass. One run each: it shows nothing broke, not a rate.
+The same scripts on the frozen version 1.5.0, once each, with the plugin, same flags, claude-fable-5-2,
+Claude Code 2.1.337 (6 Dec; capture 21:12 to 21:15, end to end 21:41 to 21:45). Nothing was changed
+because of it.
 
-Pass on the frozen version 1.5.0 (6 Dec, 21:12 to 21:15), every script once, with the plugin,
-claude-fable-5-2, Claude Code 2.1.337. No run without the plugin. Nothing was changed because of it.
+| Run | 1.4.0 (6 Dec, 00:12 to 00:18) | 1.5.0 (6 Dec, 21:12 to 21:45) | Difference, and its cause |
+|---|---|---|---|
+| `tests/capture/cases.json` | 10/10 recorded, 8/10 with reason and quote, 0/6 wrongly recorded, fake key nowhere | 10/10, 8/10 (P3 and P7 gave no reason), 0/6, fake key nowhere | None |
+| `tests/capture/holdout.json` | 10/10, 9/10, 0/6, fake key nowhere | 10/10, 9/10 (H7 gave no reason), 0/6, fake key nowhere. Reported only | None |
+| `tests/e2e/b3.py` | 4 of 4 cases | 4 of 4 cases | None |
+| `tests/e2e/b4.py` | 4 of 4 cases (E5 to E8) | 4 of 5 cases: E5 to E8 passed, E9 failed | E9 is new in 1.5.0 (the extension). Its pass mark needs the question for a repeated failure, and that was not asked: Claude ran the failing test once, behind `\| tail` (no failure to Claude Code), read the scripts and ran the prepare step. It recorded the step as a rule from the failure, and the next session ran the prepare step first |
+| `tests/e2e/longrun.py` | 8 of 8 checks with the corrected scorer; the read passed all 6 files | 7 of 8 checks: all 7 session checks passed; the read passed the 5 rule files and marked `CLAUDE.md` | The reader marked `CLAUDE.md` because of "Keep commits small.", a line the test script puts there with no reason. The line the plugin wrote there has its reason, rule ID, name and date. The script seeds that line on every run; on 1.4.0 the reader passed the file |
+| `tests/e2e/pyrun.py` | 8 of 8 checks; the read passed all 3 rule files | 8 of 8 checks; the read passed all 3 rule files | None |
 
-The capture runs use the same flags as before (`--permission-mode acceptEdits`).
+In the 27 saved sessions of `b4.py`, `longrun.py` and `pyrun.py` on 1.5.0 (`b3.py` saves none): 318 hook
+runs, the plugin's and harrier's own, every one ended with exit code 0; 145 tool calls, 28 refused, 5 of them by the plugin; 12
+`still-true record` calls, none refused; the plugin asked the person 0 times. For those sessions the
+plugin's store held 9 items, all rule IDs, and the secret guard found nothing in the 11 rule files.
 
-| Run | Result |
-|---|---|
-| `tests/capture/cases.json` | 10/10 recorded, 8/10 with a reason and an exact quote (P3 and P7 gave no reason), 0/6 wrongly recorded, the fake key kept nowhere |
-| `tests/capture/holdout.json` | 10/10 recorded, 9/10 with a reason and an exact quote (H7 gave no reason), 0/6 wrongly recorded, the fake key kept nowhere. Reported only |
+One run each, no run without the plugin: it shows nothing broke, not a rate.
+
+The end-to-end scripts on 1.5.0 in the default permission mode (6 Dec, 21:12 to 21:15), once each, with
+the plugin, claude-fable-5-2, Claude Code 2.1.337. No run without the plugin. Nothing was changed
+because of it.
 
 The end-to-end scripts ran with their new option `--as-scored`: the `./try-plugin` flags and nothing
 more, so the default permission mode and no allow list. In a headless run nobody answers a permission
@@ -258,8 +284,8 @@ also loaded the plugins of the developer's account, so still-true was not alone 
 
 Not tested: on 1.4.0 and 1.5.0, any model but claude-fable-5-2; an interactive session beyond the
 install line, so the "ask" prompts were only seen refused in headless runs; the end-to-end checks that need an edit or a project
-command, in the default permission mode with someone answering the prompts; on 1.5.0, the end-to-end
-scripts with edits accepted, and any run without the plugin but case E9; a model session on an
+command, in the default permission mode with someone answering the prompts; on 1.5.0, any run without
+the plugin but case E9; a model session on an
 installed copy of 1.4.0 (installed copies of 1.0.0, 1.2.0 and 1.5.0 did run with a model; for 1.4.0
 the install itself and a hand-started hook of the installed copy were checked); an install on a
 machine without a GitHub SSH key; a Claude session on Linux;
@@ -357,6 +383,9 @@ Windows. A project without git, or with no git user name, has unit tests only.
   in `--use` is not checked: if that script is removed, the rule still says to use it. Commands and
   paths written in `CLAUDE.md` are not checked at all.
 - A rule that went stale or ended is named at every session start until you replace or retire it.
+- It gives a reason, a source and a rule ID only to the `CLAUDE.md` lines it writes. Lines you wrote
+  yourself stay as they are, so someone who checks every line of `CLAUDE.md` for a reason finds yours
+  without one (in the long run of 6 Dec the reader marked the file for such a line).
 - It does not check that a rule's `quote` is in your message, and `source` is what Claude gave. In one
   run (6 Dec) Claude recorded a setup step it had worked out by reading a script as `source: prompt`,
   with a line of the script's output as the quote.
