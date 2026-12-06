@@ -23,6 +23,15 @@ def git(root, *args):
     return done.stdout.strip() if done.returncode == 0 else ""
 
 
+# Who a rule came from when git has no user name, in or outside a repository. The rule's `session` field
+# still says which session it was recorded in.
+NO_GIT_NAME = "the person in the session (git has no user name)"
+
+
+def person(root):
+    return git(root, "config", "user.name") or NO_GIT_NAME
+
+
 def project_root(start):
     top = git(start, "rev-parse", "--show-toplevel")
     return pathlib.Path(top or start).resolve()
@@ -129,7 +138,7 @@ def retire(root, rule_id, why):
     rule = next((r for r in found if r["id"] == rule_id), None)
     if rule is None:
         raise Refused("No rule has that ID. `still-true list` shows them.")
-    who = git(root, "config", "user.name") or "user"
+    who = person(root)
     if guard.find_secret([why], root) or guard.shape_of_secret(who):
         raise Refused("Not retired: the reason looks like it holds a secret. Nothing was changed.")
     rule["retired"] = {"why": why, "who": who, "when": time.strftime("%Y-%m-%d")}
@@ -176,7 +185,7 @@ def record(root, args):
         old = by_id.get(args.replaces)
         if old is None:
             raise Refused("No rule has that ID. To replace a CLAUDE.md line, use --new with --retire-line.")
-    who = git(root, "config", "user.name") or "user"
+    who = person(root)
     session = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
     if guard.find_secret([session], root):
         session = ""

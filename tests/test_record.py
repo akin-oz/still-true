@@ -143,6 +143,67 @@ class Writing(Project):
             self.assertEqual(os.listdir(outside), [])
 
 
+class WhoWithoutAGitName(Project):
+    """Who a rule came from, when git cannot say: plain words, never the bare word "user"."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        base = pathlib.Path(self.tmp.name).resolve()
+        self.root, self.home = base / "project", base / "home"
+        self.root.mkdir()
+        self.home.mkdir()
+        # No git configuration of this machine is read, so git has no user name unless a test sets one.
+        self.no_name = {"HOME": str(self.home), "XDG_CONFIG_HOME": str(self.home),
+                        "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+
+    def git_init(self):
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True, env=dict(os.environ, **self.no_name))
+
+    def retire(self, *args):
+        return subprocess.run([sys.executable, str(CLI), "retire"] + list(args), cwd=self.root,
+                              capture_output=True, text=True, env=dict(os.environ, **self.no_name))
+
+    def plain(self, who):
+        self.assertNotEqual(who, "user")
+        self.assertIn("git", who)
+        self.assertIn("user name", who)
+
+    def test_a_project_with_no_git_user_name(self):
+        self.git_init()
+        done = self.record("--new", env=self.no_name)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.plain(self.rules()[0]["who"])
+
+    def test_a_folder_without_git(self):
+        done = self.record("--new", env=self.no_name)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(len(self.rules()), 1, "the rule is written in the folder itself")
+        self.plain(self.rules()[0]["who"])
+
+    def test_retiring_with_no_git_user_name(self):
+        self.git_init()
+        self.record("--new", env=self.no_name)
+        rule_id = self.rules()[0]["id"]
+        done = self.retire(rule_id, "--why", "the person dropped it")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        kept = json.loads((self.root / ".still-true" / "retired" / (rule_id + ".json")).read_text())
+        self.plain(kept["retired"]["who"])
+
+    def test_a_git_user_name_is_still_used_when_there_is_one(self):
+        self.git_init()
+        subprocess.run(["git", "config", "user.name", "Test Person"], cwd=self.root, check=True)
+        self.record("--new", env=self.no_name)
+        self.assertEqual(self.rules()[0]["who"], "Test Person")
+
+    def test_the_line_claude_reads_says_it_in_plain_words(self):
+        self.git_init()
+        self.record("--new", env=self.no_name)
+        listed = subprocess.run([sys.executable, str(CLI), "list"], cwd=self.root, capture_output=True, text=True,
+                                env=dict(os.environ, **self.no_name)).stdout
+        self.assertNotIn("From user,", listed)
+        self.assertIn("git has no user name", listed)
+
+
 class Secrets(Project):
     def refused(self, done, secret):
         self.assertNotEqual(done.returncode, 0)

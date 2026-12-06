@@ -472,6 +472,16 @@ Now the contract and everything after it stay under 9,000 characters (`START_LIM
 Tests: `tests/test_start_size.py`, 9 cases; 7 failed before the fix. Not run: any Claude session.
 Not covered: the text a hook gives when a file or a prompt brings many rules at once has no limit.
 
+## Block 1, N12: `who` when git has no user name (6 Dec 16:36)
+Before: a rule recorded or retired where git has no user name got `who: "user"`, so Claude read
+"From user, 2026-12-06". Now it gets "the person in the session (git has no user name)", the
+wording the developer picked from three. A git user name is used as before when there is one.
+The rule's `session` field still says which session recorded it.
+
+Recording in a folder without git already worked and is now tested.
+Tests: 5 cases in `tests/test_record.py`; 4 failed before the fix. 192 unit tests pass.
+Not changed: rule files written earlier keep the word they have.
+
 ## Architecture
 `python3` standard library, tested with `/usr/bin/python3` (3.9.6). No network.
 
