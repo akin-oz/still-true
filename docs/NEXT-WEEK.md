@@ -46,6 +46,23 @@ Question put to the team: with 5 more working days, one person and Claude Code, 
 All 24 items together come to about 18.6 days, so roughly a quarter of the backlog fits in the week.
 Source IDs: `PL`, `RE`, `AG`, `TP` are the round-one items of the platform, reliability, agentic and tpm roles. `P`, `R`, `A`, `T` plus a number are findings of the 5 Dec review; `-M` marks an item from a role's "missed" list.
 
+## Added after the plan
+
+Added by the developer on 6 Dec 21:08, after the team's rounds. The team never scored this item, so it is not in
+the table above and not in its totals. Nothing here is built, and the main session has not opened the repo.
+
+**N25: sorrel as a fourth test project (test)**
+- What: the developer's own public repo sorrel, a yarn-workspaces monorepo (`apps/web`, `services/api`,
+  `packages/analytics`, `domain`, `shared`, `ui`) with no `CLAUDE.md` and its own `lint:fix` script. This is the
+  developer's description.
+- Why: none of the three test projects is a yarn-workspaces monorepo. It would check deny matching for
+  `yarn workspace pkg X` (added in N3), path rules across packages (N6), and a session with no `CLAUDE.md` at all.
+- Score: the developer's, not the team's. Impact 3, effort 3 (1 day). Unverified: the plugin has never run on it.
+- First step: a capture set of 16 remarks for sorrel, written by a helper agent that has not seen this repo (the
+  same way as `tests/capture/harrier.json`), and one end-to-end script in the style of `tests/e2e/pyrun.py`.
+- It worked when: both run once with and once without the plugin, with raw counts in `docs/DESIGN.md`.
+- Ownership: the developer's own, no client code or client data (`docs/ASSUMPTIONS.md`, S17).
+
 ## The top five: first step, and how we would know it worked
 
 **1. N2: session-start text stays under the cap.**
