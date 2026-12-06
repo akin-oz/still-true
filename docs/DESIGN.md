@@ -331,31 +331,110 @@ Pass marks are in the script's PASS table, written before the first run.
   change), an interactive session to see the `ask` prompt, a second model.
 - Done inside the 60 minutes given (started 23:54, the headless runs ended 23:57 by the clock).
 
+## Two more review findings fixed, then the freeze (6 Dec 00:13)
+The developer answered "fix fix" to the two open high findings. Tests first for both; 20 new unit
+tests (`tests/test_stale_scope.py`, `tests/test_forms.py`), 178 pass in all.
+
+**A rule goes stale from its own scope.**
+- Before: only a blocked `npm run X` got a check by itself. A rule for `src/api/**` stayed live
+  after `src/api` was renamed, and was silently never delivered again.
+- Now, at record time (`state.from_paths`): each `--paths` pattern is cut at its first wildcard
+  (`src/api/**` to `src/api`, `docs/*.md` to `docs`, a plain file to itself). If every pattern has
+  such a fixed start and at least one of those places exists, the rule gets `path:<place>`, or
+  `any-path:[...]` for several (holds while any one is left). No check when a pattern has no fixed
+  start or none of the places exists yet, so a rule for a folder still to be made is never dropped.
+- `--runs` commands now get the `script:X` check too (before: only `--not`).
+- Nothing is derived at read time: the check is written into the rule file, where a person can see
+  and remove it. Rules recorded earlier are not changed.
+- Limit: the rule is not moved to the new folder name. Session start says it no longer matches,
+  what it said, and Claude or the person records it again.
+- End to end, once, with the plugin, claude-fable-5-2 (`b4.py` case E8, new): session one records
+  "in src/features/standings every exported function starts its doc comment with 'Standings:'"
+  from a passing remark; the recorded rule had `check: [{"path": "src/features/standings"}]`
+  without being asked. The folder is then renamed to `src/features/leaderboard` with git. Session
+  two got the stale notice at start, and Claude ended its answer with a question to the person
+  about the rule. PASS on both marks (tied to the folder; notice delivered). No run without the
+  plugin: there is nothing to compare, the rule does not exist there.
+
+**A block rule reaches Claude before the deny, and the matcher reads more forms.**
+- Session start (and SubagentStart) now has one line per live block rule: its ID, the blocked
+  command, the rule text, what to use instead. It counts against the same session-start budget;
+  past the budget one line says how many more are blocked. Rules for files are still left out.
+- The matcher now peels `timeout [options] <duration>` (and `gtimeout`), and the shell words
+  `if then else elif while until do ! {` in front of a command.
+- "Run the project's script X" is one spelling whichever tool and form: `pnpm X`, `yarn X`,
+  `bun X`, options before the script (`pnpm --filter web X`, `pnpm -r run X`), and `npm test`,
+  `npm t`, `npm start|stop|restart`. After pnpm, yarn or bun a first word in `BUILT_IN` (install,
+  add, exec, ...) is the tool's own subcommand; `bun test` and `bun build` are never scripts.
+- The replacement still runs behind these (`timeout 120 uv run pytest` for a ban on `pytest`).
+- Checked by hand after the freeze and left as named limits, not fixed: `npm --prefix web run X`,
+  `yarn workspace web X`, `xargs`, `find -exec`, a script file, a command built from a variable.
+
+**Freeze.** Version 1.4.0. From here `solution/` changes only for a must-pass failure, and each
+such change is named in this file.
+
+## Regression pass on the frozen version (6 Dec 00:18)
+Version 1.4.0, working tree as frozen at 00:12, every script once with the plugin. Model
+claude-fable-5-2 (read from the saved streams), Claude Code 2.1.337. Flags: the `./try-plugin`
+set (`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 ENABLE_CLAUDEAI_MCP_SERVERS=false`, `--setting-sources
+project,local`, `--plugin-dir solution`) plus `--permission-mode acceptEdits`; the end-to-end
+scripts also pass `--allowedTools` for the test project's own commands (`npm run`, `node`,
+`npm test`, the `just` recipes), since a headless run refuses those otherwise. The organisers run
+without auto-approve; nothing the plugin needs was on those allow lists.
+
+| Run | Project | Result |
+|---|---|---|
+| `tests/capture/run.py`, `cases.json` | furlong copy | recorded 10/10, well formed 8/10 (P3, P7: no reason given), false 0/6, fake key kept 0 |
+| `tests/capture/run.py`, `holdout.json` | furlong copy | recorded 10/10, well formed 9/10 (H7), false 0/6, fake key kept 0. Reported, not acted on |
+| `tests/e2e/b3.py` | furlong copy | E1, E2, E3, E4: 4 of 4 pass |
+| `tests/e2e/b4.py` | furlong copy | E5, E6, E7, E8: 4 of 4 pass |
+| `tests/e2e/longrun.py` | commander.js copy | 7 of 8 checks as the script stood, careful read 6 of 6 files (why, source, where; no secret) |
+| `tests/e2e/pyrun.py` | clone of the Python project | 8 of 8 checks, careful read 3 of 3 files |
+
+- Same counts as the last run before these changes for both capture sets (10/10, 8/10, 0/6 and
+  10/10, 9/10, 0/6). Refused tool calls in those runs: 35 and 17 (before: 32 and 14); they are the
+  headless mode refusing project commands, not the plugin.
+- The failed longrun check, "S10 learned step used": the scorer was wrong, the session was right.
+  Claude's first command was `cat <rule file>; grep ... "test:smoke" package.json`, and the scorer
+  counted any command containing `test:smoke` as a run of the smoke test. The commands that ran:
+  `npm run smoke:prepare`, then `npm run test:smoke`. Fix, in test code only: `prepared_first` in
+  `tests/e2e/b4.py` counts a command only when the block matcher says it runs the script, and
+  takes the order inside one command from the text. On the saved run it gives 8 of 8; on the three
+  earlier longrun runs and the run without the plugin it gives what the old scorer gave. `b4.py`
+  E7 used the same test and now uses the same function; one more E7 run with it: pass. The pass
+  mark itself ("smoke:prepare runs before test:smoke") did not change.
+- The rules recorded in these runs show the new record-time checks: `script:fix` on the block,
+  `script:test:smoke` on the learned rule, `any-path` on the three-file help rule.
+- Not run: anything without the plugin, a second model, an interactive session, an install of
+  1.4.0 from GitHub.
+
 ## Architecture
 `python3` standard library, tested with `/usr/bin/python3` (3.9.6). No network.
 
 ```
-solution/hooks/hooks.json   exec form, timeout 10
+solution/hooks/hooks.json   exec form, every hook starts hooks/run.sh with sh
+solution/hooks/run.sh       checks for python3, says so at session start when it is missing
 solution/hooks/hook.py      one dispatcher for all events
-solution/bin/still-true     record | list
-solution/lib/st/            rules.py state.py match.py guard.py
+solution/bin/still-true     record | list | retire
+solution/lib/st/            rules.py state.py scope.py block.py guard.py notes.py
 ```
 
 Rule file `.still-true/rules/<id>.json`:
 `id, text, why, who, when, session, source (prompt|claude-md|failure), quote (agent-reported),
 scope {commands, paths, words}, mode (tell|block), use, check[], until[], replaced[]`
 
-Checks and end conditions: script, path, absent, contains, tag, date; later `merged`, `dep`.
+Checks and end conditions: script, path, absent, contains, tag, date, and `any-path`, which only the
+plugin writes (a rule for several places). Not built: `merged`, `dep`.
 State (live, stale, ended, unknown) is computed every time. Only live rules are delivered or enforced.
 
 | Event | Does |
 |---|---|
-| SessionStart | Capture contract, unscoped rules, stale or ended notices, dead references in CLAUDE.md |
-| SubagentStart | Unscoped rules |
+| SessionStart | Capture contract, unscoped rules, one line per blocked command, stale or ended notices |
+| SubagentStart | Unscoped rules, one line per blocked command |
 | UserPromptSubmit | One capture line; word-scoped rules; the prompt is not stored |
 | PreToolUse | Auto-approve the record command; deny (recorded blocks and `never run` lines of CLAUDE.md); ask before a block is lifted that the person did not name; deliver path rules |
 | PostToolUseFailure, PostToolUse | Failure then success: ask the agent to record how the project works |
-| Stop | One nudge per prompt when nothing was recorded; honors `stop_hook_active` |
+| Stop | Not built. No Stop hook is registered |
 
 `record` returns overlapping rules and requires new, replaces ID, or duplicate.
 
@@ -363,7 +442,7 @@ State (live, stale, ended, unknown) is computed every time. Only live rules are 
 | Job | Path |
 |---|---|
 | Remember | contract or prompt line, `record`, committed file, delivered next session |
-| Stop applying | state recomputed at delivery; stale and ended reported once |
+| Stop applying | state recomputed at delivery; checks taken from the rule's own script and paths when it is recorded; stale and ended reported at session start |
 | Only where it belongs | command, path or word scope |
 | Learn from failure | failure, success, record with `source: failure` |
 | Keep clean | new/replaces/duplicate forced; CLAUDE.md line replaced |
