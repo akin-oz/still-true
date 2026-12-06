@@ -144,7 +144,7 @@ session you are already running; the plugin's hooks are local Python.
 Every model run in this section was made on version 1.4.0 or earlier. Version 1.5.0 changed how a shell
 command is read, how a block is matched, which `CLAUDE.md` lines block, path patterns and
 `record --replaces`, and it added the question for a command that keeps failing. On 1.5.0 only the unit
-tests have been run, and one new case of `tests/e2e/b4.py` (below). "Version 1.5.0" here means the code on `main` now; `plugin.json` gets that number at the freeze.
+tests have been run, and one new case of `tests/e2e/b4.py` (below).
 
 - `/usr/bin/python3 -B -m unittest discover -s tests`: 306 unit tests on Python 3.9, version 1.5.0.
   They cover the secret guard, the auto-approval, blocking and its false blocks, the shell reader,

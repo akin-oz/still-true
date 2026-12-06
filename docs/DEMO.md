@@ -92,7 +92,7 @@ The plugin changed after the dry run: the shell reader, deny matching, which `CL
 patterns, `record --replaces`. How this was checked: the record commands and hook events of every beat were
 fed by hand to version 1.4.0 and to the current code, in a small stand-in project with the same
 `CLAUDE.md`, scripts and folders, and the two outputs were compared. No Claude session was started, so what
-Claude says or chooses to run is not covered, and there is no dry run on 1.5.0. "Version 1.5.0" here means the code on `main` now; `plugin.json` gets that number at the freeze.
+Claude says or chooses to run is not covered, and there is no dry run on 1.5.0.
 
 | Beat | The plugin's answers, 1.4.0 against 1.5.0 | Could the screen differ? |
 |---|---|---|

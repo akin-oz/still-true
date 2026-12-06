@@ -2,7 +2,7 @@
 
 Started 2 Dec; re-checked 4 Dec against the brief and the starter kit
 (`proxify-hackathons/never-say-it-twice-starter`, commit dea90b7). Re-checked 6 Dec against the code
-that becomes version 1.5.0 and `docs/DESIGN.md`: F2, F3, F4 and F9 say what was done in the end, and rows that
+of version 1.5.0 and `docs/DESIGN.md`: F2, F3, F4 and F9 say what was done in the end, and rows that
 were answered or measured moved from "Open" to "Settled". Rule: nothing moves to "Settled" without a
 source or a run, dated.
 

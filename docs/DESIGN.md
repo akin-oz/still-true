@@ -8,7 +8,7 @@ How to read it:
   measured at that time and is left as it was written. Where a later change made a sentence untrue, a
   note in square brackets says so.
 - The design as it stands is at the end, from "Architecture" to "Safety requirements". That part
-  is kept current: last checked against the code on 6 Dec 20:45, the code that becomes version 1.5.0.
+  is kept current: last checked against the code on 6 Dec 20:45, version 1.5.0 (the two rows about failures on 6 Dec 21:02).
 - "Capture test" and "Roadmap", the last two sections, are the plan of 5 Dec with what happened next
   to it. A planned item with no "built" section was not built.
 
@@ -871,6 +871,16 @@ run, and Claude is not told about the script.
 - By the case's own pass mark (question asked and a rule recorded) both runs failed. So the
   question has not been seen in a model session; only the unit tests show it.
 
+## Freeze at version 1.5.0 (6 Dec 21:02)
+`solution/.claude-plugin/plugin.json` says 1.5.0. 306 unit tests pass on Python 3.9.6 and `./check`
+shows no FAIL. By the developer's decision nothing under `solution/` changes after this commit.
+
+In 1.5.0 since 1.4.0: N2, N12, N5, N4, N3, N6, N14 and Block 7b, each in its own section above.
+
+Not run on this version yet: all of `tests/capture/cases.json` (`record` changed in N6 and N14, and
+the repo's rule asks for that rerun), the end-to-end scripts, and the install from GitHub. The only
+model sessions on this code are the two runs of case E9 in Block 7b.
+
 ## Architecture
 `python3` standard library, tested with `/usr/bin/python3` (3.9.6). No network.
 
@@ -953,7 +963,7 @@ times of the dated sections above and of the commits. Hours per block were not m
 | B2 Rule format, `record`, secret guard | Sat 13:00–13:30, Sun 13:00–14:15, 1.75 | Rule written without a prompt; planted secret nowhere | Sat 5 Dec 12:20, a day early; review fixes committed 13:01 |
 | B3 Remember, scope, clean | Sun 14:15–17:00, 2.75 | Teach then probe works; unrelated path silent | Sat 5 Dec 13:07, a day early |
 | B4 Stale/end, block, failure | Mon 10:00–13:00, 3.0 | One end-to-end pass per job | Sat 5 Dec 13:18, two days early |
-| B5 Deepen on commander.js, long run | Mon 13:00–15:00, 2.0 | Six results; feature freeze at 15:00 | Long run Sat 5 Dec 13:39. No freeze then: versions 1.0.0 to 1.4.0 followed, with a freeze at 1.4.0 on Sun 6 Dec 00:13. It was lifted on Sun 6 Dec 16:23 for the next-week items; the last freeze is planned at version 1.5.0 |
+| B5 Deepen on commander.js, long run | Mon 13:00–15:00, 2.0 | Six results; feature freeze at 15:00 | Long run Sat 5 Dec 13:39. No freeze then: versions 1.0.0 to 1.4.0 followed, with a freeze at 1.4.0 on Sun 6 Dec 00:13. It was lifted on Sun 6 Dec 16:23 for the next-week items; the last freeze is at version 1.5.0, 6 Dec 21:02 |
 | B6 README, demo prep | Mon evening, 1.0 | `./check` has no FAIL | README Sat 5 Dec 13:50; demo script rewritten Sun 6 Dec 10:27 and re-checked in "Block 7, N11" |
 | B7 Video | Tue 12:00–13:00, 1.0 | Link plays signed out, 3 min or less | Not recorded yet |
 | B8 Submit | Tue 13:00–14:00, 1.0 | Entry visible in the app | Not done yet |
