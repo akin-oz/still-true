@@ -49,8 +49,7 @@ git add -A && git commit -q -m "refactor: rename standings to leaderboard"
 Not shown live:
 - The one extension that is built: a command that fails twice in a row makes the plugin ask Claude to
   record it as a rule or to stop retrying (README, "Extensions"). It is not in a beat because it has not
-  been seen in a model run: in three runs of its case the question was never asked. Say it in the
-  numbers beat if time allows, as built and unit-tested.
+  been seen in a model run: in three runs of its case the question was never asked.
 - Learning from a failure (it needs a contrived failing script). Say it in the numbers beat if time allows.
 - A rule that ends on a tag or a date (`--until`). It was the 5 Dec beat 5 and still works (`b4.py` E6);
   the rename shows the same job without a flag.
