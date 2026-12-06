@@ -533,6 +533,98 @@ Not run: any Claude session, capture or end-to-end run.
 Still not caught, named in the README: a body run by another program (`python3 - <<EOF`), a
 command in backticks, `$( )` inside a double-quoted word.
 
+## Block 3, N4: decision table for `never run` lines of CLAUDE.md (6 Dec 17:38, accepted 18:01)
+The developer accepted this table on 6 Dec 18:01 with the defaults of part C as they stand below
+(C5 changed to "blocks" at 17:57, before the OK). It replaces the condition-word test of the
+section of 5 Dec 23:57 as the full test for which lines block. Built the same day: see the end.
+
+The developer's rule: a line blocks only when nothing follows the command, or what follows is a
+reason or "use `Y`".
+
+How the main session would make that exact. A line blocks when all four hold, otherwise it is
+left to Claude's own reading:
+1. After a list marker it starts with "never run", "do not run" or "don't run" (unchanged).
+2. The command in backticks follows the phrase directly, and is not a flag alone (new). "the",
+   "the command" or "the script" may stand before it, and "script" or "command" after it (C5).
+3. What follows the command is one of (new):
+   - nothing, or closing punctuation;
+   - punctuation and then more text (`,` `.` `;` `:` `!` `(` or a dash): read as a reason;
+   - a reason word: "because", "since it", "as it";
+   - "use `Y`", with or without punctuation before it.
+   Any other word right after the command is a qualifier, and the line does not block.
+4. None of the condition words stands anywhere after the command (unchanged list: without, unless,
+   until, if, when, before, after, except, ask).
+
+"Today" is what version 1.4.0 does, from running its parser on each line.
+
+### A. Blocks
+| # | CLAUDE.md line | Blocks? | Why | Today |
+|---|---|---|---|---|
+| A1 | Never run \`npm publish\`. | yes | nothing follows | blocks |
+| A2 | Never run \`npm publish\` (no full stop), Never run \`npm publish\`! | yes | nothing follows | blocks |
+| A3 | Never run \`npm run chromatic\`, it uploads snapshots and uses paid credits. | yes | a reason follows, after a comma | blocks |
+| A4 | Never run \`npm publish\`: it pushes to the public registry. | yes | a reason, after a colon | blocks |
+| A5 | Never run \`npm publish\` - it pushes to the public registry. Never run \`npm publish\` — CI does it. | yes | a reason, after a dash | blocks |
+| A6 | Never run \`npm publish\` (CI does it). | yes | a reason, in brackets | blocks |
+| A7 | Never run \`npm publish\` because CI does it. | yes | a reason word | blocks |
+| A8 | Never run \`npm publish\` since it skips the checks. Never run \`npm publish\` as it skips the checks. | yes | a reason word | blocks |
+| A9 | Never run \`npm run lint:fix\`. Use \`npm run lint\`. | yes, with Y | "use \`Y\`" | blocks, with Y |
+| A10 | Never run \`npm run lint:fix\`, use \`npm run lint\` instead. Also with `;`, in brackets, after a dash, or with no punctuation. | yes, with Y | "use \`Y\`" | blocks, with Y |
+| A11 | Never run \`npm run lint:fix\`, it rewrites generated files. Use \`npm run lint\`. | yes, with Y | a reason, then "use \`Y\`" | blocks, with Y |
+| A12 | Don't run \`npm publish\`. Do not run \`npm publish\`. * NEVER RUN \`npm publish\`. 1. Do not run \`npm publish\` | yes | the three spellings, any case, after `-` `*` `+` `1.` `1)` or spaces | blocks |
+
+### B. Does not block
+| # | CLAUDE.md line | Blocks? | Why | Today |
+|---|---|---|---|---|
+| B1 | Never run \`npm test\` in watch mode. | no | a qualifier | **blocks** every \`npm test\`, \`pnpm test\`, \`yarn test\` |
+| B2 | Don't run \`npm publish\` on prod. | no | a qualifier | **blocks** |
+| B3 | Do not run \`rm -rf dist\` unless asked. | no | a condition word | no block |
+| B4 | Never run \`npm run fix\` without asking first. Do not run \`npm run deploy\` before the tests pass. Never run \`npm run deploy\`, ask me first. | no | a condition word | no block |
+| B5 | Never run \`npm run deploy\`. If you need it, ask me. | no | a condition word in the next sentence | no block |
+| B6 | Never run \`npm run chromatic\`, it fails when the token is missing. | no | a condition word inside the reason: it cannot be told from a condition | no block |
+| B7 | Never run \`npm test\` with \`--watch\`. Never run \`npm install\` as root. Never run \`npm run build\` to check types. Never run \`npm run seed\` locally (or: manually, twice). | no | a qualifier | **blocks** |
+| B8 | Never run \`npm test\` it is slow. | no | no punctuation and no reason word, so it reads like a qualifier | **blocks** |
+| B9 | Never run with \`-v\` on CI. Never run tests with \`--watch\`. | no | the command does not follow the phrase | **blocks** any command that has \`-v\` (\`grep -v x f\` is denied) |
+| B10 | Never run \`-v\`. | no | a flag alone is not a command | **blocks** |
+| B11 | Never run \`npm publish\` and \`npm version\` together. | no | a qualifier after the commands | **blocks** the first |
+
+### C. The rule does not decide these: the developer's call
+Each has the main session's default. Read strictly, the rule says "no block" for C1 to C3.
+| # | CLAUDE.md line | Default | Why | Today |
+|---|---|---|---|---|
+| C1 | Do not run \`pytest\` directly, use \`uv run pytest\`. | blocks, with Y | "directly" means the command as typed, and Y is let through. A shipped test has this line. | blocks, with Y |
+| C2 | Never run \`node server.js\` directly. | blocks | the same word without Y | blocks |
+| C3 | Never run \`npm publish\` here. Also: in this repo, in this project, at all, again, yourself, please. | blocks | a fixed list of words that add no condition. A shipped test has "here". | blocks |
+| C4 | Never run \`npm publish\` or \`npm version\`. Never run \`npm publish\`, \`npm version\` or \`npm dist-tag\`. | blocks each command | the meaning is not in doubt | blocks the first only (\`npm version patch\` passes) |
+| C5 | Never run the \`npm run fix\` script. Never run the command \`npm run fix\`. | blocks (changed 6 Dec 17:57; first draft said no block) | the meaning is not in doubt, as in C4. Only these fixed words count: "the", "the command", "the script" before the command, "script" or "command" after it. Any other word in between still means no block (B9). | blocks |
+| C6 | Never run \`vitest\`, run \`npx vitest run\` instead. | blocks, with Y | "run \`Y\` instead" read like "use \`Y\`" | blocks, and denies its own replacement \`npx vitest run\` |
+
+### D. Not read today, and stays so
+| # | CLAUDE.md line | Blocks? | Why |
+|---|---|---|---|
+| D1 | \*\*Never run\*\* \`npm publish\`. - \*\*Never run \`npm publish\`.\*\* | no | bold before the phrase; more wordings are not part of N4 |
+| D2 | ## Never run \`npm run fix\`, > Never run \`npm run fix\`, a line inside a code fence | no | a heading, a quote, an example |
+| D3 | You should never run \`npm publish\`. Please never run \`npm publish\`. Never, ever run \`npm publish\`. Avoid running \`npm publish\`. | no | the line does not start with the phrase |
+| D4 | We never ran \`npm test\` on CI. Never commit \`.env\`. Never run the fixer. | no | not the phrase, or no command in backticks |
+| D5 | A line this plugin wrote for one of its own rules | no | that rule already covers it |
+| D6 | Never run \`npm publish\`. Never run \`npm version\`. (one line) | the first only | the second sentence does not start the line. Unchanged. |
+
+### Built (6 Dec 18:06)
+- Every row is a test in `tests/test_claude_md_block.py` (`BLOCKS`, `BLOCKS_WITH_Y`, `DOES_NOT_BLOCK`,
+  85 lines of CLAUDE.md in all, each sent through the hook). Written first: 23 of the 85 lines failed
+  before the parser changed, and so did the 3 other new tests (two commands on one line, a qualifier
+  added to a line).
+- `solution/lib/st/notes.py` then changed until they passed. 228 unit tests pass.
+- A line with several commands is one block with all of them. Taking one of them out of the line is
+  a lift like removing the line: asked unless the person's message names a command of that line.
+  The question then names every command of the line.
+- "run \`Y\`" counts as the replacement only when the line also says "instead"; "Never run \`Y\`"
+  later on the same line is never read as one.
+- Known and accepted: a qualifier after a comma (", only on prod") reads as a reason, so that line
+  blocks every run. Named in the README.
+- Not run: any Claude session, capture or end-to-end run. `docs/DEMO.md` uses the line of row A3,
+  which blocks as before.
+
 ## Architecture
 `python3` standard library, tested with `/usr/bin/python3` (3.9.6). No network.
 

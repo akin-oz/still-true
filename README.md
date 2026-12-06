@@ -175,14 +175,23 @@ hand-started hook of the installed copy were checked), Windows, and projects wit
 
 - Of the `CLAUDE.md` lines that were never recorded as rules, it enforces exactly one kind. In the
   project's root `CLAUDE.md` and `.claude/CLAUDE.md`, a line that starts (after a list marker) with
-  "never run", "do not run" or "don't run" and names a command in backticks blocks that command; a later
-  "use `Y`" on the same line is the replacement, which always runs. Example: "Do not run `pytest`
-  directly, use `uv run pytest`." Nothing is written for this: the two files are read each time a shell
-  command is about to run. Not enforced: a line with a condition after the command (without, unless,
-  until, if, when, before, after, except, ask), a line inside a code fence, a line with no backticked
-  command ("Never run the fixer."), any other wording ("avoid", "use X, not Y"), a heading or quote, a
-  `CLAUDE.md` in a sub-folder or in your home folder, and any rule about editing files rather than
-  running a command.
+  "never run", "do not run" or "don't run" and then names a command in backticks blocks that command,
+  but only when nothing follows the command, or what follows is a reason or "use `Y`". A reason starts
+  with punctuation (", it uploads snapshots") or with "because", "since it" or "as it". "use `Y`" names
+  the replacement, which always runs. Example: "Do not run `pytest` directly, use `uv run pytest`."
+  Several commands on one line ("`X` or `Y`") are each blocked. Nothing is written for this: the two
+  files are read each time a shell command is about to run. Not enforced:
+  - a line with a qualifier after the command ("Never run `npm test` in watch mode.", "on prod",
+    "as root", "with `--watch`"): the plugin cannot tell which runs are meant, so it blocks none;
+  - a line with a condition word anywhere after the command (without, unless, until, if, when, before,
+    after, except, ask), also inside a reason ("it fails when the token is missing");
+  - a line where other words stand between the phrase and the command ("Never run tests with
+    `--watch`"), apart from "the", "the command" and "the script"; a flag alone in the backticks;
+  - a line inside a code fence, a line with no backticked command ("Never run the fixer."), any other
+    wording ("avoid", "use X, not Y", bold before the phrase), a heading or quote, a `CLAUDE.md` in a
+    sub-folder or in your home folder, and any rule about editing files rather than running a command.
+  A qualifier written after a comma (", only on prod") reads as a reason, so that line blocks every run.
+  `docs/DESIGN.md` has the full table, one row per wording.
 - Removing or weakening such a line (so that its command is no longer blocked) with Edit, Write, a shell
   command that could change the file, or `--retire-line` goes through by itself only when your own
   message in that turn names the command. Otherwise you are asked, and a headless run refuses. A shell

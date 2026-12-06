@@ -224,8 +224,8 @@ def lifts_a_block(data, root, command):
         # `--retire-line` rewrites a CLAUDE.md line; a `never run` line there is a block too.
         text, still_blocked = line
         for rule in notes.parse(notes.read(root, "CLAUDE.md") or "", "CLAUDE.md"):
-            if (rule["text"] == text.strip() and rule["scope"]["commands"][0] not in still_blocked
-                    and rule["id"] not in named):
+            if (rule["text"] == text.strip() and rule["id"] not in named
+                    and any(command not in still_blocked for command in rule["scope"]["commands"])):
                 return rule
     return None
 
@@ -240,7 +240,8 @@ def ask_about_lines(data, lines):
     return {"permissionDecision": "ask", "permissionDecisionReason": (
         "still-true: this would remove or weaken a line of %s that blocks a command (line %d: %s). That goes "
         "through by itself only when the person's own message in this turn names the command `%s`. Otherwise "
-        "the person decides." % (rule["file"], rule["line"], rule["text"], " ".join(rule["scope"]["commands"][0])))}
+        "the person decides." % (rule["file"], rule["line"], rule["text"],
+                                 "` or `".join(" ".join(command) for command in rule["scope"]["commands"])))}
 
 
 def notes_edit(data, root):
