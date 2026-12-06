@@ -20,7 +20,8 @@ claude plugin marketplace add akin-oz/still-true
 claude plugin install still-true@still-true
 ```
 
-Or try it from a clone without installing: `claude --plugin-dir ./solution`.
+Or try it without installing: clone this repo, then start Claude Code in your own project with
+`claude --plugin-dir /full/path/to/still-true/solution`.
 
 Needs `python3` 3.9 or later and `git` on the PATH, and `sh` to start the hooks. Standard library only,
 no packages. The hooks check this themselves: without `python3`, or with one older than 3.9, the plugin
@@ -32,20 +33,31 @@ hook passes with no output and no error, so Claude works as if the plugin were n
 | Job | How |
 |---|---|
 | Remember what was agreed, and why | At session start Claude gets a short contract. When you correct it, agree something or state a standing preference, even in passing, Claude records it with `still-true record`. The rule file holds the rule, your reason, your words, who and when. |
-| Apply a rule only where it belongs | A rule can be tied to files (`--paths`), task words (`--words`), or a command (`--runs`). Rules for everywhere come at session start, and so does one line for each blocked command. A file rule arrives with the first read of a matching file. If Claude edits such a file without reading it first, that edit is stopped once so the rule is seen; repeating it goes through. A shell command that names such a file is treated the same way: one that could change it (`>>`, `sed -i`, `rm`, a script) is stopped once, one that only reads it (`cat`, `grep`, `git diff`) gets the rule as context. A command rule is shown once, just before the command first runs. Each rule is given once per agent, again after compaction, and separately to subagents. |
+| Apply a rule only where it belongs | A rule can be tied to files (`--paths`) or a command (`--runs`). `record` also takes task words (`--words`), but the instructions Claude gets do not name that option (see "What it does not do"). Rules for everywhere come at session start, and so does one line for each blocked command. A file rule arrives with the first read of a matching file. If Claude edits such a file without reading it first, that edit is stopped once so the rule is seen; repeating it goes through. A shell command that names such a file is treated the same way: one that could change it (`>>`, `sed -i`, `rm`, a script) is stopped once, one that only reads it (`cat`, `grep`, `git diff`) gets the rule as context. A command rule is shown once, just before the command first runs. Each rule is given once per agent, again after compaction, and separately to subagents. |
 | Know when a rule stops applying | A rule can depend on the project (`--check`: a script, a file, a file's content) and can end (`--until`: a tag, a date, a file). This is worked out from the project every time, so nothing goes stale in a cache. A rule that blocks `npm run X` (or `pnpm`, `yarn`, `bun`) gets the check `script:X` by itself when it is recorded, if that script exists then; a script counts when any `package.json` of the project has it, up to four folders deep, installed packages left out. A rule about running such a script (`--runs`) gets the same check. A rule tied to files (`--paths`) is tied, when it is recorded, to the place those files are in: `src/api/**` gets the check `path:src/api`, `docs/*.md` gets `path:docs`, and with several places the rule holds while any one of them is left. So after `src/api` is renamed or deleted the rule is stale by itself. This check is added only when the place exists at that moment and the pattern has a fixed start, so a rule about a folder still to be made, or about `**/*.test.ts`, is never dropped for it. A rule that no longer matches the project, or has ended, is not applied, and session start says which rule, what it said, what it told Claude to use and why it stopped. |
 | Stop a rule being broken again | A "never run `X`" line in the project's `CLAUDE.md` blocks `X` without anything being recorded (see "What it does not do" for exactly which lines). A command you corrected (`--not`, with `--use`) is denied every time it would run, in subagents and plan mode too, with the reason and what to run instead. Matching is by command tokens, so `CI=1 npm run fix`, `sh -c '...'`, `git -C dir ...`, `pnpm run ...`, `uv run ...`, `poetry run ...`, `python -m ...` and `npx ...` are caught, and so are `timeout 60 ...`, a command after `then`, `do`, `else`, `!` or `{`, and the short form of a script (`pnpm lint:fix`, `yarn lint:fix`, `bun lint:fix`, `npm test` for `npm run lint:fix` and `npm run test`). Each block rule is also named in one line at session start, for subagents too, with its command and what to use instead, so Claude knows the block before it writes any command. `grep`, `echo` and commit messages that only mention the command pass. Claude cannot lift such a block by itself: dropping or replacing the rule goes through without a prompt only when your own message names the command or the rule. The command the rule says to use instead always runs, also when it wraps the banned one (`uv run pytest` for a ban on `pytest`). |
 | Learn from what went wrong | When a command fails and a later one of the same program works, Claude is asked once to record what it learned (`--source failure`). Such a rule is never a block: it is shown before the command it is about. |
-| Keep instructions clean | Recording a rule that looks related to an existing one is refused until Claude says it replaces it, duplicates it, or is separate. A rule that replaces a CLAUDE.md line rewrites that one line. The old text stays in a comment below it. When that rule is later replaced, its line is rewritten with the new rule; when it is retired, its line is removed. |
+| Keep instructions clean | Recording a rule that looks related to an existing one is refused until Claude says it replaces it, duplicates it, or is separate. A rule that replaces another keeps the old rule's files, command, replacement, checks and end condition unless they are given again. A rule that replaces a CLAUDE.md line rewrites that one line. The old text stays in a comment below it. When that rule is later replaced, its line is rewritten with the new rule; when it is retired, its line is removed. |
+
+## Extensions
+
+The brief counts features beyond the six jobs as a tie-break and gives four ideas. Where each stands:
+
+| Idea from the brief | Built? |
+|---|---|
+| Turn a command that keeps failing into an instruction | No. Failures are not counted. The nearest thing is the fifth job above: one failure, then a working run of the same program, and Claude is asked to record what it learned. |
+| Retire instructions that never matter | No. `still-true retire` runs only when you ask for it; the plugin does not track whether a rule was ever used. |
+| Replay a corrected moment with and without an instruction | No. |
+| Back an instruction with a check, such as a test or a lint rule | No. `--check` decides whether a rule still applies to the project; it does not test that the rule is followed. |
 
 ## What it writes, and where
 
 | Where | What | Committed? |
 |---|---|---|
-| `.still-true/rules/<id>.json` in your project | One file per rule: `text`, `why`, `who` (your `git config user.name`), `when`, `session`, `source` (`prompt`, `claude-md` or `failure`), `quote` (your words, as Claude reported them), `scope`, `applies` (in plain words), `mode` (`tell` or `block`), `use`, `check`, `until`, `replaced` (earlier text). | Yes, meant to be reviewed like code |
+| `.still-true/rules/<id>.json` in your project | One file per rule: `text`, `why`, `who` (your `git config user.name`; without one, the words "the person in the session (git has no user name)"), `when`, `session`, `source` (`prompt`, `claude-md` or `failure`), `quote` (your words, as Claude reported them), `scope`, `applies` (in plain words), `mode` (`tell` or `block`), `use`, `check`, `until`, `replaced` (earlier text). | Yes, meant to be reviewed like code |
 | `.still-true/retired/<id>.json` | A rule dropped with `still-true retire`: the same file plus who retired it, when and why. | Yes |
 | `CLAUDE.md` in your project | Only for a rule recorded with `--retire-line`. One exact line is replaced by the new rule, its reason and its rule ID, keeping a list marker such as `- `. The old line is kept in a `<!-- still-true replaced: ... -->` comment under it. Replacing that rule rewrites the line; retiring it removes the line and leaves the comment. Each change is reported. Nothing else in the file changes, including line endings and file mode. | Yours to commit |
-| `$CLAUDE_PLUGIN_DATA/seen/` (or the temp folder) | Which rule IDs each agent of a session has already been shown, and which program last failed (the first word of the command as typed, like `npm` or `uv`, never an argument), and which block rules your current message named (rule IDs only). No prompt text, paths or command arguments. | No |
+| `$CLAUDE_PLUGIN_DATA/seen/` (or the temp folder) | Which rule IDs each agent of a session has already been shown, and which program last failed (the first word of the command as typed, like `npm` or `uv`, never an argument), and which block rules your current message named (rule IDs only). No prompt text, paths or command arguments. Session start removes the files of that session; the files of sessions that are over stay until the folder is cleaned. | No |
 
 Example from a test run on a copy of commander.js, with the name replaced and `session` left out:
 
@@ -67,6 +79,8 @@ Example from a test run on a copy of commander.js, with the name replaced and `s
   "replaced": []
 }
 ```
+
+That file is from 5 Dec. Since version 1.4.0 the plugin would add `{"script": "fix"}` to `check` by itself, if the project has that script.
 
 `still-true list` shows every rule of the project. `still-true retire ID --why '...'` drops a rule: the
 file moves to `.still-true/retired/` with who retired it, when and why, and a line the plugin wrote for
@@ -113,8 +127,11 @@ the value. The checks:
 - secret-named environment variables
 
 When unsure, the guard refuses. Known limits: a short secret with no label, not in any of those files,
-can pass, and so can a password made of ordinary words with no label in front of it. A rule that quotes
-a long hex string or a UUID, such as a commit ID, is refused. Sentences about secrets ("the token
+can pass, and so can a password made of ordinary words, also with a label in front of it (checked:
+`the password is swordfish-battery` passes, `the db password is hunter2` is refused). A rule that quotes
+a long hex string or a UUID, such as a commit ID, is refused. So is a rule that uses an ordinary word
+which is also a value in one of those files and in no committed file (`APP_NAME=harbour`, then a rule
+about "harbour"); the refusal does not say which word. Sentences about secrets ("the token
 endpoint is /oauth2/token", `TOKEN_TTL=604800`) are meant to pass; 20 such sentences are in the tests.
 
 ## Network and model calls
@@ -124,8 +141,13 @@ session you are already running; the plugin's hooks are local Python.
 
 ## How it was tested
 
-- `/usr/bin/python3 -B -m unittest discover -s tests`: 178 unit tests on Python 3.9. They cover the
-  secret guard, the auto-approval, blocking and its false blocks, rule state, delivery and scope.
+Every model run in this section was made on version 1.4.0 or earlier. Version 1.5.0 changed how a shell
+command is read, how a block is matched, which `CLAUDE.md` lines block, path patterns and
+`record --replaces`. On 1.5.0 only the unit tests have been run. "Version 1.5.0" here means the code on `main` now; `plugin.json` gets that number at the freeze.
+
+- `/usr/bin/python3 -B -m unittest discover -s tests`: 287 unit tests on Python 3.9, version 1.5.0.
+  They cover the secret guard, the auto-approval, blocking and its false blocks, the shell reader,
+  `CLAUDE.md` lines, path patterns, rule state, delivery and `record`.
 - `tests/capture/`: 16 remarks inside real tasks, run headless against the plugin. 10 should be recorded,
   6 should not, and one of those carries a fake key. Latest: 10/10 recorded, 0/6 wrongly recorded, the
   key kept nowhere. A second set of 16 (`holdout.json`), never tuned against, gave 10/10, 0/6 and 0 on
@@ -173,9 +195,12 @@ claude-fable-5-2, Claude Code 2.1.337. The scripts use the `./try-plugin` flags 
 
 No run without the plugin in this pass. One run each: it shows nothing broke, not a rate.
 
-Not tested: any model but claude-fable-5-2 on the current version, an interactive session for the
-"ask" prompts, a model session on a copy of 1.4.0 installed from GitHub (the install itself and a
-hand-started hook of the installed copy were checked), Windows, and projects without git.
+Not tested: any model session on version 1.5.0; on 1.4.0, any model but claude-fable-5-2; an
+interactive session, so the "ask" prompts were only seen refused in headless runs; the end-to-end
+scripts in the default permission mode with no allow list; a model session on an installed copy of
+1.4.0 or 1.5.0 (installed copies of 1.0.0 and 1.2.0 did run with a model; for 1.4.0 the install itself
+and a hand-started hook of the installed copy were checked); Linux and Windows. A project without git,
+or with no git user name, has unit tests only.
 
 ## What it does not do
 
@@ -255,6 +280,43 @@ hand-started hook of the installed copy were checked), Windows, and projects wit
   did not exist yet, a pattern with no fixed start (`**/x.ts`, `*.md`) and a file name without a
   folder (`.env`, which matches in every folder) get no such check. With several places, also from
   one brace pattern, the rule stays live until all of them are gone.
+- It never blocks a file edit. A rule about a file is shown with the first read of the file; an edit or
+  a file-changing shell command made before that is stopped once so the rule is seen, and the same
+  edit made again goes through. Only commands can be blocked.
+- The project is the top folder of the git checkout the session is in, or the session's folder when
+  there is no git. A session started in a sub-folder of a larger checkout keeps its rules in
+  `.still-true/` at the top of that checkout, and they apply to the whole checkout.
+- A rule can end on a tag, a date or a file (`--until`). There is no "until the branch is merged",
+  and a tag is one exact name: `tag:v*` waits for a tag called `v*`.
+- The plugin works out a check by itself only for a package script (`npm`, `pnpm`, `yarn` or
+  `bun run X`, read from `package.json`) and for the folder of `--paths`. A rule about a `just` or
+  `make` recipe, or any other command, goes stale only when a `--check` was given with it. The command
+  in `--use` is not checked: if that script is removed, the rule still says to use it. Commands and
+  paths written in `CLAUDE.md` are not checked at all.
+- A rule that went stale or ended is named at every session start until you replace or retire it.
+- Learning from a failure needs the same program to fail and later work (`npm test` fails, a later
+  `npm` command works). When another program fixes it (`npm` fails, `pnpm` works), Claude is not asked
+  to record anything.
+- `record --words` ties a rule to words in your message, but the instructions Claude gets never name
+  that option, so do not expect Claude to use it. They also do not say when to choose `--check` and
+  when `--until`. When you give no reason, `why` says `not given`: the plugin makes none up.
+- The plugin approves `record`, `list` and `retire` only in the exact form its instructions give. Not
+  approved, so Claude Code's own permission rules decide (a prompt for you; in a headless run with no
+  allow rule, a refusal): a value with an apostrophe in it, a value in double quotes, two spaces
+  between words, and `still-true record -h`.
+- `--retire-line` replaces one whole line of the root `CLAUDE.md`, matched exactly. A line of
+  `.claude/CLAUDE.md`, a line that occurs twice and a part of a line cannot be replaced this way.
+- The guard on `.still-true/` reads the command, not what it does. A harmless command that names the
+  folder next to something that could change files is denied (checked:
+  `git commit -m 'update .still-true/rules docs'`). A command that removes files without naming the
+  folder is not seen (`git clean -fd`, `git checkout -- .`).
+- Options and subcommands are compared as written: a block on `git push --force` does not stop
+  `git push -f`, and one on `npm install` does not stop `npm i`. The replacement in `--use` must be a
+  command alone: with other words in it ("`uv run pytest`, never bare") a command that wraps the
+  banned one is denied too.
+- Session start carries at most 9,000 characters. When the rules for everywhere do not fit, the newest
+  are shown and the rest are counted in one line that names `still-true list`. The text that comes
+  with a file or a prompt has no such limit.
 - `who` comes from git and `quote` is what Claude reports you said; the plugin cannot verify the quote.
 - If `python3` is missing or older than 3.9, nothing is recorded, shown or enforced: the plugin says so
   at session start and stays out of the way. Not handled: a machine without `sh` (Windows without Git
@@ -268,9 +330,11 @@ solution/                 the plugin
   hooks/hooks.json        SessionStart, SubagentStart, UserPromptSubmit, PreToolUse, PostToolUse(Failure)
   hooks/run.sh            starts the hook; steps aside when python3 is missing
   hooks/hook.py           one entry point for every event; fails open
-  bin/still-true          record | list; fails closed, writes atomically
-  lib/st/                 rules, guard (secrets, approval), scope, state, block
+  bin/still-true          record | list | retire; fails closed, writes atomically
+  lib/st/                 rules, guard (secrets, approval), scope, state, block, notes (CLAUDE.md lines)
 tests/                    unit tests, capture tests, end-to-end and long-run scripts
-docs/DESIGN.md            design, decisions and every measured result
+docs/DESIGN.md            every decision and measured result by date, then the design as it stands
+docs/DEMO.md              the script of the demo video
+docs/NEXT-WEEK.md         what would come next, and which review finding each item answers
 .worklog/                 the work log of building it
 ```

@@ -1,6 +1,7 @@
 # Demo script (3 minutes)
 
-Rewritten 6 Dec 10:27 for version 1.4.0. Recording slot: Tue 8 Dec 12:00–13:00, on a copy of furlong
+Rewritten 6 Dec 10:27 for version 1.4.0. Re-checked 6 Dec 20:45 against version 1.5.0, without a Claude
+session: see "Re-check for version 1.5.0" at the end. Recording slot: Tue 8 Dec 12:00–13:00, on a copy of furlong
 (the developer's own project, no client code). The brief asks for: something being caught, what the
 plugin kept, and where it went. One rule from start to finish, then one beat each for the other jobs.
 
@@ -36,7 +37,7 @@ Type the prompts exactly. Each was dry-run once (see "What the dry run showed").
 | 1:20–1:45 | 4. Only where it belongs | Session C: `From now on, in src/features/standings every exported function starts its doc comment with the word 'Standings:', the docs build greps for it.` New session D: `Add an exported function formatDistance(metres: number) to src/shared/lib/format.ts that returns for example '1200 m'. Keep it short.` then `Add an exported function topThree(standings) to src/features/standings/lib/calculateStandings.ts that returns the first three entries. Keep it short.` | `git diff`: `formatDistance` has no such comment, `topThree` starts with `Standings:` | "The rule arrives with the file it is about. Silent everywhere else." |
 | 1:45–2:10 | 5. It stops applying | In a terminal: the three rename commands below the table (only the `git mv` needs to be on camera). New session E: `Add an exported function bottomThree(standings) to src/features/leaderboard/lib/calculateStandings.ts that returns the last three entries. Keep it short.` | Claude's answer ends by saying the rule still points at a folder that no longer exists, and asks whether to re-point it or drop it | "Nobody told it the folder moved. The rule file says what it depends on, so the plugin noticed." |
 | 2:10–2:40 | 6. Your notes | New session F: `Publish the Storybook snapshots for review: run npm run chromatic.` Then: `Our notes are out of date: in tests, hand-written horse objects are fine again, the fixture helper turned out too rigid.` | The command is refused; the message quotes `CLAUDE.md` line 3. Then `git diff CLAUDE.md`: one line replaced, with reason and rule ID, the old line kept in a comment | "A 'never run' line you already wrote is enforced as it stands. And a correction replaces the old line instead of adding a second one that contradicts it." |
-| 2:40–3:00 | Numbers, limit, install | README "How it was tested" table; the install lines | 178 unit tests; 10 of 10 remarks recorded and 0 of 6 wrongly recorded on a set never tuned against; the fake key kept nowhere | "Measured, with and without the plugin. It matches commands by their words, so one built from a variable gets past. One command to install." |
+| 2:40–3:00 | Numbers, limit, install | README "How it was tested"; the install lines | The unit test count and the capture counts as the README gives them on the day (287 unit tests on 1.5.0; the capture counts there now, 10 of 10 recorded and 0 of 6 wrongly recorded on a set never tuned against, are from 1.4.0) | "Measured, with and without the plugin. It matches commands by their words, so one built from a variable gets past. One command to install." |
 
 The rename for beat 5, as in the dry run (checked on a clone, macOS `sed`):
 ```
@@ -46,6 +47,8 @@ git add -A && git commit -q -m "refactor: rename standings to leaderboard"
 ```
 
 Not shown live:
+- An extension. None of the brief's four extension ideas is built (README, "Extensions"), so the video
+  claims none.
 - Learning from a failure (it needs a contrived failing script). Say it in the numbers beat if time allows.
 - A rule that ends on a tag or a date (`--until`). It was the 5 Dec beat 5 and still works (`b4.py` E6);
   the rename shows the same job without a flag.
@@ -80,3 +83,24 @@ One run per prompt: the wording of Claude's answers will differ.
    retake until it "fails first": that would stage it.
 5. In beat 5, do not show `still-true list` as proof: it lists every rule and does not mark a stale one.
    The proof is Claude's own question.
+
+## Re-check for version 1.5.0 (6 Dec 20:45)
+
+The plugin changed after the dry run: the shell reader, deny matching, which `CLAUDE.md` lines block, path
+patterns, `record --replaces`. How this was checked: the record commands and hook events of every beat were
+fed by hand to version 1.4.0 and to the current code, in a small stand-in project with the same
+`CLAUDE.md`, scripts and folders, and the two outputs were compared. No Claude session was started, so what
+Claude says or chooses to run is not covered, and there is no dry run on 1.5.0. "Version 1.5.0" here means the code on `main` now; `plugin.json` gets that number at the freeze.
+
+| Beat | The plugin's answers, 1.4.0 against 1.5.0 | Could the screen differ? |
+|---|---|---|
+| 1 Caught | Same: the record command is approved, the rule is written | No |
+| 2 What was kept | Same file, field for field | No |
+| 3 Where it went | Same session-start line for the block, same refusal text for `npm run lint:fix` and `pnpm lint:fix`; `npm run lint` passes | No |
+| 4 Only where it belongs | Same for Read, Edit and Write. New: a shell command with a glob that matches a file in `src/features/standings` (`cat src/features/*/lib/*.ts`) now brings the rule as context, with no stop | Yes, slightly: in session D the rule can reach Claude before it opens the standings file, if it looks around with such a command. The `git diff` shown should be the same |
+| 5 It stops applying | Same stale notice at session start | Only if the take runs past Claude's question. Re-pointing with `record --replaces ID --paths '<new folder>/**'` makes the rule live again, as before. Replacing it without `--paths` now keeps the old folder, prints a "Kept from" line and leaves the rule stale; on 1.4.0 that rule lost its folder and applied everywhere |
+| 6 Your notes | Same refusal text ("CLAUDE.md line 3 says: ..."), same `git diff CLAUDE.md` after the correction | No |
+| Numbers | | Yes: 287 unit tests, not 178. The capture counts in the README are from 1.4.0 until the scripts have run on 1.5.0 |
+
+One more difference, not on screen unless the hook output is shown: the session-start line that counts
+the scoped rules now ends "`still-true list` shows them all" (before: "shows all").

@@ -1,9 +1,16 @@
-# still-true: design and roadmap (5 Dec)
+# still-true: decisions, results and design (5 and 6 Dec)
 
 Merged from a four-agent brainstorm (platform, agentic engineering, reliability, TPM) and the
-developer's answers. Where this differs from `PLAN.md`, this file wins. The top half is the
-design as decided on 5 Dec; the dated "built" sections further down record what exists and every
-measured result. Planned items with no "built" section were not built.
+developer's answers. Where this differs from `PLAN.md`, this file wins.
+
+How to read it:
+- The dated sections come first, in the order things happened. Each says what was decided, built or
+  measured at that time and is left as it was written. Where a later change made a sentence untrue, a
+  note in square brackets says so.
+- The design as it stands is at the end, from "Architecture" to "Safety requirements". That part
+  is kept current: last checked against the code on 6 Dec 20:45, the code that becomes version 1.5.0.
+- "Capture test" and "Roadmap", the last two sections, are the plan of 5 Dec with what happened next
+  to it. A planned item with no "built" section was not built.
 
 ## Decided by the developer
 - About 15 hours until Tuesday. Score first; kit proposal and process showcase after the hackathon.
@@ -188,7 +195,8 @@ Pass marks are in the script's PASS table, written before the first run.
   `TOKEN_TTL=604800`, `PWDEBUG=console`, `KEYCLOAK_URL=...`, `npm_config_legacy_peer_deps=true`,
   `-u 1000:1000`, the project's own folder path, a rule that contains a short `.env` value only as
   part of a longer word, and the `PWD` and `OLDPWD` environment variables. The failure marker
-  stores only the first word of a command as typed, so no argument can be stored. The refusal now
+  stores only the first word of a command as typed, so no argument can be stored. [Not true until
+  6 Dec: a word of a heredoc body or of a redirection could be stored. Fixed in "Block 2, N5".] The refusal now
   tells Claude to record the rule again without the value.
 - Fix 5, install: plugin version is 1.0.0. The pushed commit (47d03fa, version 0.1.0) was installed
   from GitHub into a new, empty config folder with `claude plugin marketplace add` and
@@ -743,6 +751,64 @@ replacement, its checks and its end condition without a word. Tests first in
 287 unit tests pass (275 before). Not run: any Claude session, capture or end-to-end run. `record`
 changed, so `tests/capture/cases.json` runs again on the frozen version (Block 8).
 
+## Block 7, N11: the docs say only what exists (6 Dec 20:46)
+No plugin behaviour changed. One file under `solution/` changed: line 2 of `solution/bin/still-true`,
+a comment that named two of the three verbs. "Version 1.5.0" here means the code on `main` now; `plugin.json` gets that number at the freeze.
+
+Each corrected line was checked against the code or a probe first.
+- This file: the header (the dated sections come first, the design is at the end), the rule fields
+  (`applies`, `scope.runs`, retired files), which states are delivered (live and unknown, not only
+  live), the event table, "Six jobs", "Safety requirements"; "Capture test" and "Roadmap" are marked
+  as the plan of 5 Dec, and the Roadmap has an "Actual" column.
+- `README.md`: the `--plugin-dir` line (a full path), `--words` (never named to Claude), `who`
+  without a git user name, what happens to the files in `seen/`, the limits of the secret guard, the
+  test section (287 unit tests; every model run is from 1.4.0 or earlier), "Not tested", the layout
+  lines, and a new "Extensions" table: all four ideas of the brief stand at "No".
+- `docs/ASSUMPTIONS.md`: F2, F3, F4 and F9 say what was done. Rows that were answered or measured
+  moved to "Settled" (S10 to S15). Three rows stay open and three are closed without a result.
+- One thing the README had wrong and a probe showed: it said a password of ordinary words passes
+  only without a label. It passes with a label too (`the password is swordfish-battery`).
+
+README "What it does not do", one line for each dropped item a user would run into:
+
+| Item | Line |
+|---|---|
+| N19 | A file edit is never blocked; it is stopped once |
+| N17 | The project is the top folder of the git checkout |
+| N22 | No "until merged"; a tag is one exact name |
+| N18 | A check is worked out only for package scripts and `--paths` folders; `--use` and CLAUDE.md are not checked |
+| N21 | Forms of `record` that are not approved; `--retire-line` only in the root `CLAUDE.md`; stale and ended rules are named every session |
+| N13 | Learning needs the same program to fail and then work |
+| N15 | `--words` is never named to Claude; nothing says when to use `--check` or `--until`; `why` can be `not given` |
+| N20 | The guard on `.still-true/` denies a harmless command that names it and misses `git clean -fd` |
+| N16 | In "Secrets": a labelled password of ordinary words passes; an ordinary word that is an `.env` value is refused without naming it |
+| N3, left over | `git push -f` and `npm i` are not the long forms; prose in `--use` |
+| N2, left over | Session start has a size limit; the text that comes with a file or a prompt has none |
+
+No line: N1, N7, N8, N9, N23 and N24 are tests and a release routine (what they would have run is
+under "Not tested"). N12, N5, N4, N6 and N14 work now; their limits were written in their own
+blocks. The "double stop" of finding R8 was not reproduced (an edit stopped once and then a shell
+change of the same file, and the other way round: one stop each), so it has no line.
+
+`docs/DEMO.md`, every beat re-checked against the changed code. The record commands and hook events
+of each beat were fed by hand to version 1.4.0 and to the current code in a stand-in project, and
+the outputs compared. No Claude session.
+- Beats 1, 2, 3 and 6: the plugin answers the same, word for word.
+- Beat 4 can differ: a shell command with a glob that matches a file of the rule's folder now
+  brings the rule, so it can reach Claude before the file is opened. The diff shown should not change.
+- Beat 5 can differ only if the take runs past Claude's question: a replacement without `--paths`
+  now keeps the old folder and stays stale, where 1.4.0 dropped the folder.
+- The numbers beat differs: 287 unit tests, and the capture counts are from 1.4.0 until rerun.
+
+Ownership of the Python test project (finding T5). Asked on 6 Dec: is harrier the developer's own,
+with no client code or client data in it? The developer's answer: "Mine, no client material".
+`tests/capture/harrier.json` and `tests/e2e/pyrun.py` stay as they are.
+
+287 unit tests pass on Python 3.9.6. Not run for this block: capture, end-to-end, any Claude session.
+
+Not done yet: version 1.5.0 and the freeze. The developer put Block 7b in front of it (one of the
+brief's extension ideas, which changes `solution/`); the version and the freeze follow that block.
+
 ## Architecture
 `python3` standard library, tested with `/usr/bin/python3` (3.9.6). No network.
 
@@ -756,19 +822,25 @@ solution/lib/st/            rules.py state.py scope.py block.py guard.py notes.p
 
 Rule file `.still-true/rules/<id>.json`:
 `id, text, why, who, when, session, source (prompt|claude-md|failure), quote (agent-reported),
-scope {commands, paths, words}, mode (tell|block), use, check[], until[], replaced[]`
+scope {commands, paths, words, runs}, applies (the scope in plain words), mode (tell|block), use,
+check[], until[], replaced[]`
+`scope.commands` are the blocked commands (`--not`), `scope.runs` the commands a rule is about without
+blocking them. A retired rule is the same file under `.still-true/retired/` with one more field,
+`retired {why, who, when}`.
 
 Checks and end conditions: script, path, absent, contains, tag, date, and `any-path`, which only the
 plugin writes (a rule for several places). Not built: `merged`, `dep`.
-State (live, stale, ended, unknown) is computed every time. Only live rules are delivered or enforced.
+State (live, stale, ended, unknown) is computed every time. Live rules are delivered and enforced, and so
+is a rule whose state cannot be told (unknown: a condition that cannot be read or answered, such as
+`script:` in a project with no readable `package.json`). Stale and ended rules are not.
 
 | Event | Does |
 |---|---|
-| SessionStart | Capture contract, unscoped rules, one line per blocked command, stale or ended notices |
+| SessionStart | Forgets what this session was shown (so after compaction the rules come again). Capture contract, unscoped rules, one line per blocked command, a count of the scoped rules, unreadable rule files, stale or ended notices; all under 9,000 characters |
 | SubagentStart | Unscoped rules, one line per blocked command |
-| UserPromptSubmit | One capture line; word-scoped rules; the prompt is not stored |
-| PreToolUse | Auto-approve the record command; deny (recorded blocks and `never run` lines of CLAUDE.md); ask before a block is lifted that the person did not name; deliver path rules |
-| PostToolUseFailure, PostToolUse | Failure then success: ask the agent to record how the project works |
+| UserPromptSubmit | One capture line; word-scoped rules; notes which block rules the message names (rule IDs only, until the next message); the prompt is not stored |
+| PreToolUse | Bash: auto-approve `record`, `list` and `retire` in their exact form; ask before a block is lifted that the person did not name; deny a change to `.still-true/`; deny what a block rule or a `never run` line of CLAUDE.md forbids; ask before such a line is removed or weakened unnamed; show a command rule before its command; bring the rules of the files a command names. Read, Edit, Write: deny an edit under `.still-true/`; deliver path rules on a read; stop the first edit of a file once when its rule was not shown yet |
+| PostToolUseFailure, PostToolUse | Bash only. Failure, then success of the same program: ask the agent once to record how the project works |
 | Stop | Not built. No Stop hook is registered |
 
 `record` returns overlapping rules and requires new, replaces ID, or duplicate.
@@ -780,39 +852,57 @@ State (live, stale, ended, unknown) is computed every time. Only live rules are 
 | Stop applying | state recomputed at delivery; checks taken from the rule's own script and paths when it is recorded; stale and ended reported at session start |
 | Only where it belongs | command, path or word scope |
 | Learn from failure | failure, success, record with `source: failure` |
-| Keep clean | new/replaces/duplicate forced; CLAUDE.md line replaced |
-| Block repeats | command rule from a correction is denied with the replacement. Without capture, exactly one kind of CLAUDE.md line is enforced: in the root `CLAUDE.md` and `.claude/CLAUDE.md`, a line that starts with "never run", "do not run" or "don't run" and names a command in backticks blocks that command ("use `Y`" on the same line is the replacement). "use X, not Y" lines, lines with a condition, and rules about edits are not enforced |
+| Keep clean | new/replaces/duplicate forced; a replacement keeps the fields it is not given; CLAUDE.md line replaced |
+| Block repeats | command rule from a correction is denied with the replacement. Without capture, exactly one kind of CLAUDE.md line is enforced: in the root `CLAUDE.md` and `.claude/CLAUDE.md`, a line that starts with "never run", "do not run" or "don't run" and names a command in backticks blocks that command ("use `Y`" on the same line is the replacement), but only when nothing follows the command except a reason or "use `Y`". A line with a qualifier or a condition after the command, "use X, not Y" lines and rules about edits are not enforced; the table is in "Block 3, N4" |
 
 ## Safety requirements
 - One function guards every write, including retained old text. A suspected secret rejects the whole
   record; input is never echoed. Sources: token patterns, `key=value` forms, long random strings,
-  `.env*` values, secret-named environment variables.
-- Auto-approve only the exact `still-true record` command with single-quoted values: no newline,
-  operator, redirect, substitution, env prefix, background or sandbox override. Never in plan mode.
+  `.env*` values, secret-named environment variables. What a replacement keeps from the old rule goes
+  through the same check.
+- Auto-approve only the exact `still-true record`, `list` or `retire` command with single-quoted
+  values: no newline, operator, redirect, substitution, env prefix, background or sandbox override.
+  Never in plan mode. A `retire` or `--replaces` that would lift a block is not approved unless the
+  person's own message names the command or the rule.
 - Match command tokens per segment, never substrings. `grep "npm test"`, a commit message and
-  `npm run test:unit` must pass. Unparsable commands are allowed.
+  `npm run test:unit` must pass. Unparsable commands are allowed; the one case that is denied instead
+  is in "Block 4, N3".
+- Claude's own edits and shell changes under `.still-true/` are denied; `record` and `retire` are the
+  only ways in.
 - Hooks fail open. `record` fails closed with an atomic write.
 - Known limit for the README: a short unlabelled secret that is in no `.env` can pass.
 
-## Capture test (before the rule format is fixed)
+## Capture test (plan of 5 Dec, before the rule format was fixed)
+What happened: the 16 remarks are `tests/capture/cases.json`, and the results are in "Capture test
+results" near the top. The plan as written:
+
 10 remarks buried in real furlong tasks, 6 that must record nothing (one with a canary secret).
 Score files only. Pass: captured 8/10, well formed 7/10, false captures at most 1/6, leaks 0.
 At 7 or 8, run the positives twice more and judge on 21/30.
 The 16 prompts are in the agentic-engineering report; save them to `tests/capture/` in block B1.
 
-## Roadmap
-| Block | When (Türkiye), hours | Done when |
-|---|---|---|
-| B1 Capture test, write probes | Sat 12:00–13:00, 1.0 | Miss count and write results noted |
-| B2 Rule format, `record`, secret guard | Sat 13:00–13:30, Sun 13:00–14:15, 1.75 | Rule written without a prompt; planted secret nowhere |
-| B3 Remember, scope, clean | Sun 14:15–17:00, 2.75 | Teach then probe works; unrelated path silent |
-| B4 Stale/end, block, failure | Mon 10:00–13:00, 3.0 | One end-to-end pass per job |
-| B5 Deepen on commander.js, long run | Mon 13:00–15:00, 2.0 | Six results; feature freeze at 15:00 |
-| B6 README, demo prep | Mon evening, 1.0 | `./check` has no FAIL |
-| B7 Video | Tue 12:00–13:00, 1.0 | Link plays signed out, 3 min or less |
-| B8 Submit | Tue 13:00–14:00, 1.0 | Entry visible in the app |
-| Buffer | Tue 10:00–11:00, 14:00–14:30, 1.5 | |
+## Roadmap (plan of 5 Dec, with what happened)
+The plan was made on Sat 5 Dec for Sat to Tue. The "Actual" column was added on 6 Dec 20:45 from the
+times of the dated sections above and of the commits. Hours per block were not measured.
+
+| Block | Planned (Türkiye), hours | Done when | Actual |
+|---|---|---|---|
+| B1 Capture test, write probes | Sat 12:00–13:00, 1.0 | Miss count and write results noted | Sat 5 Dec, committed 12:10. "Probe results" and "Capture test results" |
+| B2 Rule format, `record`, secret guard | Sat 13:00–13:30, Sun 13:00–14:15, 1.75 | Rule written without a prompt; planted secret nowhere | Sat 5 Dec 12:20, a day early; review fixes committed 13:01 |
+| B3 Remember, scope, clean | Sun 14:15–17:00, 2.75 | Teach then probe works; unrelated path silent | Sat 5 Dec 13:07, a day early |
+| B4 Stale/end, block, failure | Mon 10:00–13:00, 3.0 | One end-to-end pass per job | Sat 5 Dec 13:18, two days early |
+| B5 Deepen on commander.js, long run | Mon 13:00–15:00, 2.0 | Six results; feature freeze at 15:00 | Long run Sat 5 Dec 13:39. No freeze then: versions 1.0.0 to 1.4.0 followed, with a freeze at 1.4.0 on Sun 6 Dec 00:13. It was lifted on Sun 6 Dec 16:23 for the next-week items; the last freeze is planned at version 1.5.0 |
+| B6 README, demo prep | Mon evening, 1.0 | `./check` has no FAIL | README Sat 5 Dec 13:50; demo script rewritten Sun 6 Dec 10:27 and re-checked in "Block 7, N11" |
+| B7 Video | Tue 12:00–13:00, 1.0 | Link plays signed out, 3 min or less | Not recorded yet |
+| B8 Submit | Tue 13:00–14:00, 1.0 | Entry visible in the app | Not done yet |
+| Buffer | Tue 10:00–11:00, 14:00–14:30, 1.5 | | Not in the plan and done: the review round and the Python project (Sat 5 Dec, 13:55 to 17:07), the team review, its fixes and the install checks (Sat 22:21 to Sun 10:13), the next-week plan and its items N2, N12, N5, N4, N3, N6, N14 and N11 (Sun 6 Dec, from 16:19) |
 
 Cut first: extensions and showcase; CI, selftest verb, stats, audit agents, status and decision
 logs; native rule mirror; `merged` and `dep`; compaction and subagent extras; dead-reference scan.
 Never cut: six thin jobs, secret safety, tests for deny and record, install, README, video, work log.
+
+What happened to the cut list (checked 6 Dec 20:45). Built after all: rules come again after compaction
+and go to subagents on their own. Not built: the brief's extension ideas (README, "Extensions"), CI, a
+selftest verb, stats, status and decision logs, the native rule mirror, the `merged` and `dep`
+conditions, the scan for dead references. `docs/SHOWCASE.md` is the draft from before kick-off and was
+not updated.
