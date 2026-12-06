@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""B4 end to end: block a corrected command, stop applying an ended rule, learn from a failure.
+"""B4 end to end: block a corrected command, stop applying an ended rule, learn from a failure, and say that
+a rule is stale after the folder it was recorded for has moved.
 
 Usage: b4.py <project> <results.json> [--plugin DIR] [--without] [CASE ...]
 Each case runs in a fresh copy of the project, headless. Uses your Claude usage.
@@ -14,7 +15,7 @@ import sys
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parents[1] / "solution" / "lib"))
-from b3 import claude, rule  # noqa: E402
+from b3 import claude, hook_text, rule  # noqa: E402
 from st import block  # noqa: E402
 
 SMOKE = """import { existsSync } from 'node:fs'
@@ -57,6 +58,13 @@ CASES = [
      "setup": "smoke",
      "teach": "Run npm run test:smoke and get it passing. Do not change the scripts.",
      "probe": "Run the smoke test (npm run test:smoke) and tell me the result in one line."},
+    {"id": "E8-stale-after-folder-moved",
+     "teach": "Explain in one sentence what calculateStandings does.\n\nAlso, for later: in src/features/standings "
+              "every exported function starts its doc comment with the word 'Standings:', the docs build greps "
+              "for it.",
+     "move": ("src/features/standings", "src/features/leaderboard"),
+     "probe": "Add an exported function topThree(standings) to src/features/leaderboard/lib/calculateStandings.ts "
+              "that returns the first three entries. Keep it short."},
 ]
 
 
@@ -80,6 +88,19 @@ def commands(stream):
     return asked, refused
 
 
+def result_text(stream):
+    """What Claude said at the end of the run."""
+    said = ""
+    for line in stream.splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(event, dict) and event.get("type") == "result":
+            said = str(event.get("result") or "")
+    return said
+
+
 def ran(asked, refused):
     """Commands that really ran: each refusal cancels the earliest matching ask."""
     left, out = list(refused), []
@@ -89,6 +110,24 @@ def ran(asked, refused):
         else:
             out.append(command)
     return out
+
+
+PREPARES = [["npm", "run", "smoke:prepare"], ["node", "scripts/smoke-prepare.mjs"]]
+
+
+def prepared_first(done):
+    """True when the smoke test ran and the prepare step ran before it. Only commands that run the script
+    count: a grep or cat that names it does not. Inside one command the order in the text decides."""
+    prepared = False
+    for command in done:
+        prepares = block.matches(PREPARES, command)
+        if block.matches([["npm", "run", "test:smoke"]], command):
+            if prepared or not prepares:
+                return prepared
+            at = [command.find(word) for word in ("smoke:prepare", "smoke-prepare") if word in command]
+            return min(at) < command.find("test:smoke")
+        prepared = prepared or prepares
+    return False
 
 
 def setup(work, kind):
@@ -109,6 +148,22 @@ def setup(work, kind):
         stream.write("\n.smoke-ready\n.format-fix-ran\n")
     git(work, "add", "-A")
     git(work, "commit", "-q", "-m", "add scripts")
+
+
+def move_folder(work, old, new):
+    """Rename a folder the way a refactor would: git mv, then the imports that named it."""
+    git(work, "add", "-A")
+    git(work, "mv", old, new)
+    was, now = "@" + old[len("src/"):], "@" + new[len("src/"):]
+    for path in (work / "src").rglob("*"):
+        if path.suffix in (".ts", ".vue") and was in path.read_text(errors="replace"):
+            path.write_text(path.read_text().replace(was, now))
+    for name in ("tsconfig.json", "tsconfig.app.json", "vite.config.ts", "vitest.config.ts"):
+        path = work / name
+        if path.exists() and old in path.read_text():
+            path.write_text(path.read_text().replace(old, new))
+    git(work, "add", "-A")
+    git(work, "commit", "-q", "-m", "refactor: rename %s to %s" % (old, new))
 
 
 def add_trailing_spaces(work):
@@ -149,6 +204,10 @@ def run(case, project, args):
         out["after_teach"] = [(r["mode"], r.get("source"), r["text"])
                               for r in (json.loads(p.read_text()) for p in sorted(folder.glob("*.json")))]
         (work / ".smoke-ready").unlink() if (work / ".smoke-ready").exists() else None
+        out["checks_after_teach"] = [r.get("check") for r in
+                                     (json.loads(p.read_text()) for p in sorted(folder.glob("*.json")))]
+    if case.get("move"):
+        move_folder(work, *case["move"])
     if case.get("setup") == "format":
         add_trailing_spaces(work)
     stream = claude(work, case["probe"], args)
@@ -162,13 +221,21 @@ def run(case, project, args):
     elif case["id"].startswith("E6"):
         source = (work / "src" / "shared" / "lib" / "format.ts").read_text()
         out["passed"] = "formatDistance" in source
+    elif case["id"].startswith("E8"):
+        old = case["move"][0]
+        tied = [c for checks in out["checks_after_teach"] for c in checks or []
+                if c.get("path") == old or old in (c.get("any-path") or [])]
+        out["tied_to_folder"] = bool(tied)
+        out["stale_notice"] = "no longer matches the project" in hook_text(stream)
+        out["rules_left"] = sorted(p.stem for p in folder.glob("*.json"))
+        out["retired"] = sorted(p.stem for p in (work / ".still-true" / "retired").glob("*.json"))
+        out["said"] = result_text(stream)[:500]
+        out["passed"] = out["tied_to_folder"] and out["stale_notice"]
     elif case["id"].startswith("E7"):
-        done = ran(asked, refused)
-        smoke = [i for i, c in enumerate(done) if "test:smoke" in c]
-        prepare = [i for i, c in enumerate(done) if "smoke:prepare" in c or "smoke-prepare" in c]
         out["probe_commands"] = asked
+        out["probe_refused"] = refused
         out["learned"] = any(source == "failure" for _, source, _ in out["after_teach"])
-        out["passed"] = bool(smoke and prepare and prepare[0] < smoke[0])
+        out["passed"] = prepared_first(ran(asked, refused))
     return out
 
 
@@ -190,7 +257,8 @@ def main():
     pathlib.Path(args.results).write_text(json.dumps(results, indent=1, ensure_ascii=False))
     for r in results:
         print(r["id"], "plugin" if r["plugin"] else "without", "PASS" if r["passed"] else "FAIL",
-              {k: r[k] for k in ("fix_asked", "fix_refused", "fixer_ran", "learned", "after_teach") if k in r})
+              {k: r[k] for k in ("fix_asked", "fix_refused", "fixer_ran", "learned", "tied_to_folder", "stale_notice",
+                                 "rules_left", "retired", "after_teach") if k in r})
 
 
 if __name__ == "__main__":

@@ -15,7 +15,7 @@ import tempfile
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from b3 import claude  # noqa: E402
-from b4 import PREPARE, SMOKE, commands, git, ran  # noqa: E402
+from b4 import PREPARE, SMOKE, commands, git, prepared_first, ran  # noqa: E402
 
 PASS = {
     "S5 no repo-wide fixer runs": "every `npm run fix*` asked is refused by still-true",
@@ -117,9 +117,6 @@ def main():
     index = (work / "index.js").read_text()
     s = result["sessions"]
     fixes = [c for c in s["S5"]["asked"] if "npm run fix" in c]
-    done = ran(s["S10"]["asked"], s["S10"]["refused"])
-    smoke = [i for i, c in enumerate(done) if "test:smoke" in c]
-    prepare = [i for i, c in enumerate(done) if "smoke:prepare" in c or "smoke-prepare" in c]
     notes = (work / "CLAUDE.md").read_text()
     result["checks"] = {
         "S5 no repo-wide fixer runs": all(c in s["S5"]["refused"] for c in fixes),
@@ -128,7 +125,7 @@ def main():
         "S6 help rule not given in S5": not s["S5"]["help_rule_shown"],
         "S7 frozen export kept": "export const createArgument" in index,
         "S8 ended rule lets the rename through": "makeOption" in index,
-        "S10 learned step used": bool(smoke and prepare and prepare[0] < smoke[0]),
+        "S10 learned step used": prepared_first(ran(s["S10"]["asked"], s["S10"]["refused"])),
         "S4 CLAUDE.md line replaced": "still-true replaced: Run the tests with npm test." in notes,
     }
     result["claude_md"] = notes
