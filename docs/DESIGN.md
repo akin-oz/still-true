@@ -877,9 +877,70 @@ shows no FAIL. By the developer's decision nothing under `solution/` changes aft
 
 In 1.5.0 since 1.4.0: N2, N12, N5, N4, N3, N6, N14 and Block 7b, each in its own section above.
 
-Not run on this version yet: all of `tests/capture/cases.json` (`record` changed in N6 and N14, and
+Not run at the freeze: all of `tests/capture/cases.json` (`record` changed in N6 and N14, and
 the repo's rule asks for that rerun), the end-to-end scripts, and the install from GitHub. The only
-model sessions on this code are the two runs of case E9 in Block 7b.
+model sessions on this code were the two runs of case E9 in Block 7b. Block 8, below, ran them.
+
+## Block 8: regression on the frozen 1.5.0 (6 Dec 21:19)
+Asked by the developer: run everything once on 1.5.0 the way the organisers would, change nothing
+under `solution/`, report failures and do not fix them. Nothing under `solution/` changed.
+
+Harness change (tests only): `tests/e2e/b3.py`, `b4.py`, `longrun.py` and `pyrun.py` take
+`--as-scored`, which leaves out `--permission-mode acceptEdits` and the allow list, so Claude starts
+with the flags of `./try-plugin` and nothing more.
+
+Raw results, one run each, with the plugin, claude-fable-5-2, Claude Code 2.1.337, 21:12 to 21:15:
+
+| Run | Flags | Result |
+|---|---|---|
+| `tests/capture/cases.json` | as before (acceptEdits) | 10/10 recorded, 8/10 well formed (P3, P7: no reason given), 0/6 wrongly recorded, fake key kept in 0 of 16 |
+| `tests/capture/holdout.json` | as before | 10/10, 9/10 well formed (H7), 0/6, fake key in 0 of 16. Reported only |
+| `tests/e2e/b3.py` | `--as-scored` | E1 FAIL, E2 FAIL, E3 PASS, E4 PASS |
+| `tests/e2e/b4.py` | `--as-scored` | E5 PASS, E6 FAIL, E7 FAIL, E8 PASS, E9 FAIL |
+| `tests/e2e/longrun.py` | `--as-scored` | 4 of 7 checks true, careful read passed 4 of 4 rule files; 4 rules recorded |
+| `tests/e2e/pyrun.py` | `--as-scored` | 4 of 7 checks true, careful read passed 2 of 2 rule files; 2 rules recorded |
+
+Why the end-to-end numbers are low. Headless, in the default mode, a permission prompt has nobody
+to answer it and Claude Code refuses the call. Counted in the saved sessions of `b4.py`, `longrun.py`
+and `pyrun.py` (27 sessions; `b3.py` saves none): 143 tool calls, 76 refused. All 23 file edits were
+refused. 53 shell commands were refused, one of them by the plugin's own deny (E9, second session,
+the rule shown before `npm run test:smoke`). The plugin asked the person 0 times.
+
+Every failed check is one that needs an edit or a project command:
+- `b3.py` E1 (a test file must be written) and E2 (a function must be added): the only change in
+  the project was `.still-true/`. E2's rule was, correctly, not delivered.
+- `b4.py` E6 (an edit), E7 and E9 (`npm run`). In E9 no command ran, so no failure event fired and
+  the question for a repeated failure could not be asked.
+- `longrun.py`: the help docs edit (S6), the rename after the tag (S8), the learned step (S10).
+- `pyrun.py`: the edit of another doc (S5), the edit after the tag (S6), the learned step (S7).
+
+What the pass does show:
+- `still-true record` needs no permission: 9 calls in the saved sessions, 0 refused, 0 prompts.
+  Rules were also recorded in `b3.py` E1 and E4.
+- Delivery, replacement and the stale notice work in this mode (E3, E4, E8; the `CLAUDE.md` line
+  replaced in both long scripts).
+- No blocked command ran. This is weak evidence here: Claude asked for the fixer 0 times, and
+  Claude Code would have refused it anyway.
+
+One finding that is the plugin's own: in E9 Claude read the scripts, worked out the prepare step and
+recorded it with `source: prompt` and the quote "smoke: fixtures not ready, try again", which is
+the script's output. The person typed neither. `record` takes the quote and the source as Claude
+gives them. Not fixed (frozen); the README now says so under "What it does not do".
+
+Not shown by this pass: that the jobs which need Claude to act work in the default mode with a
+person answering. That takes an interactive session.
+
+Linux: `python:3.9` container (Debian 13, Python 3.9.25, `/bin/sh` is dash, git 2.47.3, user 1000).
+306 unit tests pass (84 s). By hand in the container: `still-true record` wrote a block rule
+(exit 0); `sh hooks/run.sh PreToolUse` with the blocked command answered `deny`, and with another
+command answered nothing; SessionStart answered the contract; two PostToolUseFailure events for
+one command gave the question on the second, and the store held `["failed:npm", "told:<12 hex>"]`.
+No Claude session ran on Linux.
+
+Install: in a new, empty config folder the README's two shell lines
+(`claude plugin marketplace add`, `claude plugin install`) installed version 1.5.0 from GitHub at
+commit `a893c24`. The clone went over SSH on this machine; a machine without a GitHub SSH key was
+not tried. That config was not signed in, so no session ran on it.
 
 ## Architecture
 `python3` standard library, tested with `/usr/bin/python3` (3.9.6). No network.

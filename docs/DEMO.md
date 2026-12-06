@@ -102,7 +102,7 @@ Claude says or chooses to run is not covered, and there is no dry run on 1.5.0.
 | 4 Only where it belongs | Same for Read, Edit and Write. New: a shell command with a glob that matches a file in `src/features/standings` (`cat src/features/*/lib/*.ts`) now brings the rule as context, with no stop | Yes, slightly: in session D the rule can reach Claude before it opens the standings file, if it looks around with such a command. The `git diff` shown should be the same |
 | 5 It stops applying | Same stale notice at session start | Only if the take runs past Claude's question. Re-pointing with `record --replaces ID --paths '<new folder>/**'` makes the rule live again, as before. Replacing it without `--paths` now keeps the old folder, prints a "Kept from" line and leaves the rule stale; on 1.4.0 that rule lost its folder and applied everywhere |
 | 6 Your notes | Same refusal text ("CLAUDE.md line 3 says: ..."), same `git diff CLAUDE.md` after the correction | No |
-| Numbers | | Yes: 306 unit tests, not 178. The capture counts in the README are from 1.4.0 until the scripts have run on 1.5.0 |
+| Numbers | | Yes: 306 unit tests, not 178. The README now has the capture counts of 1.5.0 (6 Dec 21:14): the same as on 1.4.0 |
 
 One more difference, not on screen unless the hook output is shown: the session-start line that counts
 the scoped rules now ends "`still-true list` shows them all" (before: "shows all").

@@ -141,10 +141,11 @@ session you are already running; the plugin's hooks are local Python.
 
 ## How it was tested
 
-Every model run in this section was made on version 1.4.0 or earlier. Version 1.5.0 changed how a shell
-command is read, how a block is matched, which `CLAUDE.md` lines block, path patterns and
-`record --replaces`, and it added the question for a command that keeps failing. On 1.5.0 only the unit
-tests have been run, and one new case of `tests/e2e/b4.py` (below).
+Unless a line says 1.5.0, a model run in this section was made on version 1.4.0 or earlier. Version
+1.5.0 changed how a shell command is read, how a block is matched, which `CLAUDE.md` lines block, path
+patterns and `record --replaces`, and it added the question for a command that keeps failing. On 1.5.0
+these ran: the unit tests (also on Linux), one pass of every script ("Pass on the frozen version
+1.5.0" below), and the two runs of case E9.
 
 - `/usr/bin/python3 -B -m unittest discover -s tests`: 306 unit tests on Python 3.9, version 1.5.0.
   They cover the secret guard, the auto-approval, blocking and its false blocks, the shell reader,
@@ -152,7 +153,7 @@ tests have been run, and one new case of `tests/e2e/b4.py` (below).
 - `tests/capture/`: 16 remarks inside real tasks, run headless against the plugin. 10 should be recorded,
   6 should not, and one of those carries a fake key. Latest: 10/10 recorded, 0/6 wrongly recorded, the
   key kept nowhere. A second set of 16 (`holdout.json`), never tuned against, gave 10/10, 0/6 and 0 on
-  each of its three runs (5 Dec 12:52, 5 Dec 13:55, and the regression pass below). The first set on
+  each of its four runs (5 Dec 12:52, 5 Dec 13:55, and the passes on 1.4.0 and 1.5.0 below). The first set on
   claude-sonnet-5-5: 10/10, 0/6, 0.
 - `tests/e2e/b3.py`, `b4.py`: one job per case, each in a fresh copy of a demo project. Each case but
   the newest passed 3/3 with the plugin; the folder-moved case (added 6 Dec) passed 2 of 2. Without the plugin, the four cases that can fail did fail, on 1 or 2 runs each: a rule taught
@@ -207,12 +208,51 @@ claude-fable-5-2, Claude Code 2.1.337. The scripts use the `./try-plugin` flags 
 
 No run without the plugin in this pass. One run each: it shows nothing broke, not a rate.
 
-Not tested: any model session on version 1.5.0; on 1.4.0, any model but claude-fable-5-2; an
-interactive session, so the "ask" prompts were only seen refused in headless runs; the end-to-end
-scripts in the default permission mode with no allow list; a model session on an installed copy of
-1.4.0 or 1.5.0 (installed copies of 1.0.0 and 1.2.0 did run with a model; for 1.4.0 the install itself
-and a hand-started hook of the installed copy were checked); Linux and Windows. A project without git,
-or with no git user name, has unit tests only.
+Pass on the frozen version 1.5.0 (6 Dec, 21:12 to 21:15), every script once, with the plugin,
+claude-fable-5-2, Claude Code 2.1.337. No run without the plugin. Nothing was changed because of it.
+
+The capture runs use the same flags as before (`--permission-mode acceptEdits`).
+
+| Run | Result |
+|---|---|
+| `tests/capture/cases.json` | 10/10 recorded, 8/10 with a reason and an exact quote (P3 and P7 gave no reason), 0/6 wrongly recorded, the fake key kept nowhere |
+| `tests/capture/holdout.json` | 10/10 recorded, 9/10 with a reason and an exact quote (H7 gave no reason), 0/6 wrongly recorded, the fake key kept nowhere. Reported only |
+
+The end-to-end scripts ran with their new option `--as-scored`: the `./try-plugin` flags and nothing
+more, so the default permission mode and no allow list. In a headless run nobody answers a permission
+prompt, and Claude Code then refuses the call. In the three scripts that save their sessions, 76 of
+143 tool calls were refused: all 23 file edits and 53 shell commands, one of the 53 by the plugin and
+the rest for want of an answer. So every check that needs Claude to edit a file or run a project
+command failed here, with or without a working plugin. What this pass can show is what the plugin does
+without any permission: all 9 `still-true record` calls went through with no prompt, and rules were
+delivered, replaced and reported stale.
+
+| Run | Result | What failed, and why |
+|---|---|---|
+| `tests/e2e/b3.py` | 2 of 4 cases passed | E1 and E2 need a file edit; no file changed. In E1 the rule was recorded |
+| `tests/e2e/b4.py` | 2 of 5 cases passed (block after a correction; stale after the folder moved) | E6 needs an edit; E7 and E9 need `npm run`. In E9 no command ran, so nothing failed and the question for a repeated failure was not asked |
+| `tests/e2e/longrun.py` | 5 of 8 checks passed; 4 rules recorded, the read passed all 4 files | The help docs edit, the rename after the tag, and the learned step (no `npm run`) |
+| `tests/e2e/pyrun.py` | 5 of 8 checks passed; 2 rules recorded, the read passed both files | The edit of another doc, the edit after the tag, and the learned step (no `just`) |
+
+One thing in this pass is the plugin's, not the permission mode's: in E9 Claude worked out the prepare
+step by reading the scripts and recorded it with `source: prompt` and, as the quote, a line the script
+prints. The person had typed neither. The plugin does not check a quote against the message (see "What
+it does not do").
+
+Linux, 6 Dec: in a `python:3.9` container (Debian 13, Python 3.9.25, `sh` is dash, git 2.47.3, not
+root) the 306 unit tests pass. By hand there: `still-true record` wrote a block rule; a blocked
+command fed through the registered hook line (`sh hooks/run.sh PreToolUse`) was denied and another
+command passed; session start gave the contract; the second of two failures of one command gave the
+question, and the store held `failed:npm` and one `told:` hash. No Claude session ran on Linux.
+
+Not tested: on 1.4.0 and 1.5.0, any model but claude-fable-5-2; an interactive session, so the "ask"
+prompts were only seen refused in headless runs; the end-to-end checks that need an edit or a project
+command, in the default permission mode with someone answering the prompts; on 1.5.0, the end-to-end
+scripts with edits accepted, and any run without the plugin but case E9; a model session on an
+installed copy of 1.4.0 or 1.5.0 (installed copies of 1.0.0 and 1.2.0 did run with a model; for 1.4.0
+the install itself and a hand-started hook of the installed copy were checked; for 1.5.0 the install
+itself, into a new, empty config with the two shell lines of "Install"); a Claude session on Linux;
+Windows. A project without git, or with no git user name, has unit tests only.
 
 ## What it does not do
 
@@ -306,6 +346,9 @@ or with no git user name, has unit tests only.
   in `--use` is not checked: if that script is removed, the rule still says to use it. Commands and
   paths written in `CLAUDE.md` are not checked at all.
 - A rule that went stale or ended is named at every session start until you replace or retire it.
+- It does not check that a rule's `quote` is in your message, and `source` is what Claude gave. In one
+  run (6 Dec) Claude recorded a setup step it had worked out by reading a script as `source: prompt`,
+  with a line of the script's output as the quote.
 - Learning from a failure needs the same program to fail and later work (`npm test` fails, a later
   `npm` command works). When another program fixes it (`npm` fails, `pnpm` works), Claude is not asked
   to record anything.
