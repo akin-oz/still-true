@@ -4,6 +4,8 @@ import re
 import shlex
 
 SEPARATORS = re.compile(r"&&|\|\||[;|&\n()]")
+# `>`, `>>`, `<`, `2>`, `>&`, `<&`, `>|`, `&>` and `&>>`: the whole operator, without its target.
+REDIRECTION = re.compile(r"\d*(?:&>>?|>>?[&|]?|<[&>]?)")
 WRAPPERS = {"time", "nice", "nohup", "sudo", "command", "exec", "builtin"}
 # Words the shell puts in front of a command that still runs: `then X`, `do X`, `! X`, `{ X`.
 KEYWORDS = {"if", "then", "else", "elif", "while", "until", "do", "!", "{"}
@@ -23,32 +25,185 @@ RUNNERS = {"npm", "pnpm", "yarn", "bun"}
 ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 
 
-def _segments(command):
-    """Split on operators outside quotes. Raises ValueError for a command shlex cannot read."""
-    parts, current, quote = [], "", ""
-    i = 0
-    while i < len(command):
+def _delimiter(command, i):
+    """The word after `<<`: (the word without its quotes, where it ends, whether `<<-` strips tabs,
+    whether the shell expands the body, which it does unless a part of the word is quoted)."""
+    strip, expands = command.startswith("-", i), True
+    i += strip
+    while i < len(command) and command[i] in " \t":
+        i += 1
+    word = ""
+    while i < len(command) and command[i] not in " \t\n;&|()<>":
+        char = command[i]
+        if char in "'\"":
+            end = command.find(char, i + 1)
+            if end == -1:
+                return "", i, strip, False
+            word, i, expands = word + command[i + 1:end], end + 1, False
+        elif char == "\\" and i + 1 < len(command):
+            word, i, expands = word + command[i + 1], i + 2, False
+        else:
+            word, i = word + char, i + 1
+    return word, i, strip, expands
+
+
+def _read(command):
+    """Read a command line the way the shell does, as far as this plugin needs it.
+    Returns (parts, heredocs). `parts` are the commands between operators, as text, in order; an empty
+    one stands where two operators met. `heredocs` has one (first, last, open, expands, body) per heredoc:
+    the parts of the line that opened it, whether that line ended on a pipe or `&&`, whether the shell
+    expands `$( )` in the body, and the body.
+    - A heredoc body is data. It is taken out of the command and never split into commands here.
+    - `2>&1`, `>&2`, `&>file` and `>|file` are redirections: their `&` and `|` separate nothing.
+    - A backslash before a line break joins the two lines, outside quotes and inside double quotes.
+    - A backslash before any other character keeps that character from being an operator or a quote.
+    - `#` at the start of a word begins a comment that runs to the end of the line.
+    Raises ValueError for a quote that is never closed."""
+    parts, heredocs, current, quote = [], [], "", ""
+    waiting, line_start, arithmetic, after_pipe = [], 0, 0, False
+    i, end = 0, len(command)
+    while i < end:
         char = command[i]
         if quote:
+            if char == "\\" and quote == '"' and i + 1 < end:
+                if command[i + 1] != "\n":
+                    current += command[i:i + 2]
+                i += 2
+                continue
             current += char
             if char == quote:
                 quote = ""
-            elif char == "\\" and quote == '"' and i + 1 < len(command):
-                current, i = current + command[i + 1], i + 1
-        elif char in "'\"":
-            quote, current = char, current + char
-        else:
-            found = SEPARATORS.match(command, i)
-            if found:
-                parts.append(current)
-                current, i = "", found.end()
+            i += 1
+            continue
+        if char == "\\":
+            if i + 1 < end and command[i + 1] != "\n":
+                current += command[i:i + 2]
+            i += 2
+            continue
+        if char in "'\"":
+            quote, current, i = char, current + char, i + 1
+            continue
+        if char == "#" and (not current or current[-1] in " \t"):
+            stop = command.find("\n", i)
+            i = end if stop == -1 else stop
+            continue
+        if char == "<" and command.startswith("<<<", i):
+            current, i = current + " <<< ", i + 3
+            continue
+        if char == "<" and command.startswith("<<", i) and not arithmetic:
+            word, after, strip, expands = _delimiter(command, i + 2)
+            if word:
+                waiting.append((word, strip, expands))
+                current, i = current + " ", after
                 continue
-            current += char
-        i += 1
+        if char in "<>" or command.startswith("&>", i):
+            # One redirection, with the `&` or `|` that is part of it. Digits right before it are its
+            # file descriptor (`2>file`); any other word ends here (`lint:fix>out.log`).
+            found, digits = REDIRECTION.match(command, i), len(current) - len(current.rstrip("0123456789"))
+            if current[:len(current) - digits][-1:] not in ("", " ", "\t") or (digits and char == "&"):
+                current += " "
+            current, i = current + found.group(), found.end()
+            continue
+        if char == "\n":
+            after_pipe = after_pipe and not current.strip()
+            parts.append(current)
+            current, i = "", i + 1
+            for word, strip, expands in waiting:
+                body = []
+                while i < end:
+                    stop = command.find("\n", i)
+                    line = command[i:] if stop == -1 else command[i:stop]
+                    i = end if stop == -1 else stop + 1
+                    if (line.lstrip("\t") if strip else line) == word:
+                        break
+                    body.append(line)
+                heredocs.append((line_start, len(parts) - 1, after_pipe, expands, "\n".join(body)))
+            waiting, line_start, after_pipe = [], len(parts), False
+            continue
+        found = SEPARATORS.match(command, i)
+        if found:
+            if command.startswith("((", i):
+                arithmetic += 1
+            elif arithmetic and command.startswith("))", i):
+                arithmetic -= 1
+            after_pipe = found.group() in ("|", "||", "&&")
+            parts.append(current)
+            current, i = "", found.end()
+            continue
+        current, i = current + char, i + 1
     if quote:
         raise ValueError("unclosed quote")
     parts.append(current)
-    return [shlex.split(part) for part in parts if part.strip()]
+    return parts, heredocs
+
+
+# Shells that run what they are fed when they are started without a script of their own.
+INPUT_SHELLS = SHELLS | {"ksh", "mksh", "ash", "fish", "csh", "tcsh"}
+
+
+def _takes_its_script_from_input(tokens):
+    """True when a command starts a shell without a script of its own: `bash`, `sh -s`, `sudo -u x bash -e`,
+    `docker exec -i web sh`, `su - deploy`, `sudo -i`, `source /dev/stdin`. What that shell is fed, a
+    heredoc for one, is then the script it runs. A word that names a shell counts wherever it stands, so
+    that a wrapper this reader does not know cannot hide it. A shell given `-c` or a script file reads
+    its input as data."""
+    for at, token in enumerate(tokens):
+        name, rest, plain = token.rsplit("/", 1)[-1], tokens[at + 1:], []
+        if name in ("source", ".") and rest[:1] in (["/dev/stdin"], ["/dev/fd/0"]):
+            return True
+        if name == "sudo" and any(word in ("-s", "-i", "--shell", "--login") for word in rest):
+            return True
+        if name not in INPUT_SHELLS and name != "su":
+            continue
+        while rest:
+            if rest[0] in ("-o", "+o") or REDIRECTION.fullmatch(rest[0]):
+                rest = rest[2:]
+            elif REDIRECTION.match(rest[0]):
+                rest = rest[1:]
+            else:
+                plain, rest = plain + [rest[0]], rest[1:]
+        if any(word.startswith("-") and not word.startswith("--") and "c" in word for word in plain):
+            continue
+        if name == "su" or "-s" in plain or all(word.startswith(("-", "+")) for word in plain):
+            return True
+    return False
+
+
+def _substitutions(text):
+    """What stands inside each `$( ... )` of a text."""
+    found, i = [], text.find("$(")
+    while i != -1:
+        depth, j = 1, i + 2
+        while j < len(text) and depth:
+            depth += {"(": 1, ")": -1}.get(text[j], 0)
+            j += 1
+        found.append(text[i + 2:j] if depth else text[i + 2:j - 1])
+        i = text.find("$(", j)
+    return found
+
+
+def _segments(command, bodies=True, depth=0):
+    """The commands of a command line, each as its list of words. A heredoc body is data and is left out,
+    but for the two ways a body does run:
+    - the command line starts a shell that takes its script from its input (`bash <<EOF`,
+      `cat <<EOF | sh`): the body is a script and its commands are read;
+    - the delimiter is not quoted: the shell runs each `$( ... )` in the body, so those are read.
+    With `bodies` off nothing of any body is read. Raises ValueError for a command that cannot be read."""
+    parts, heredocs = _read(command)
+    segments = [shlex.split(part) for part in parts if part.strip()]
+    if not (bodies and heredocs and depth < 3):
+        return segments
+    script = any(_takes_its_script_from_input(segment) for segment in segments)
+    for _, _, _, expands, body in heredocs:
+        if script:
+            segments += _segments(body, True, depth + 1)
+        elif expands:
+            for inner in _substitutions(body):
+                try:
+                    segments += _segments(inner, True, depth + 1)
+                except ValueError:
+                    pass                    # prose such as `$(it's`: skipped, the rest is still read
+    return segments
 
 
 RUN_WORD = {"uv": ("run",), "poetry": ("run",), "pipenv": ("run",), "pdm": ("run",), "hatch": ("run",),
@@ -178,9 +333,10 @@ def programs(command):
 
 def typed_programs(command):
     """The first word of each part of a command, as typed: `uv` for `uv run X`, `npx` for `npx X`.
-    Unlike `programs`, nothing after the first word is ever returned, so an option value cannot be."""
+    Unlike `programs`, nothing after the first word is ever returned, so an option value cannot be,
+    and no heredoc body is read, not even one that is fed to a shell."""
     try:
-        segments = _segments(command)
+        segments = _segments(command, bodies=False)
     except ValueError:
         return []
     names = [_as_typed(segment)[0] for segment in segments if _as_typed(segment)]
@@ -204,6 +360,13 @@ def touches_rules(command):
         return False
     try:
         runs = [run for segment in _segments(command) for run in _unwrap(segment)]
+        parts, heredocs = _read(command)
+        for first, last, open_line, _, body in heredocs:
+            # A heredoc that names the folder counts, unless everything on its line only passes its input
+            # on (`cat > notes.md <<EOF`). A program that runs its input, `python3 - <<EOF`, may change it.
+            fed = [run for part in parts[first:last + 1] if part.strip() for run in _unwrap(shlex.split(part))]
+            if ".still-true" in body and (open_line or any(run[0] not in PASS_ON for run in fed)):
+                return True
     except ValueError:
         return True
     inside = False
@@ -222,7 +385,7 @@ READERS = READ_ONLY | LOOKUPS | {"od", "sort", "uniq", "cut", "awk", "nl", "xxd"
                                   "strings", "pwd", "bat"}
 GIT_CHANGES = {"checkout", "restore", "rm", "mv", "apply", "reset", "clean", "stash", "merge", "revert",
                "cherry-pick", "am"}
-REDIRECT = re.compile(r"\d*>>?\|?")
+PASS_ON = READERS | {"tee"}
 
 
 def _changes_files(run):
@@ -252,9 +415,12 @@ def files_named(command):
             continue
         changes, target = _changes_files(run), False
         for token in run[1:]:
-            redirect = REDIRECT.match(token)
-            if redirect:
+            redirect = REDIRECTION.match(token)
+            if redirect and ">" in redirect.group():
                 token, target = token[redirect.end():], True
+                if redirect.group().endswith("&") and (token.isdigit() or token == "-"):
+                    target = False          # `2>&1`, `>&2`, `2>&-`: another output, not a file
+                    continue
                 if not token:
                     continue
             elif token.startswith("-"):

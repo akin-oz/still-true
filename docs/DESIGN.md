@@ -482,6 +482,56 @@ Recording in a folder without git already worked and is now tested.
 Tests: 5 cases in `tests/test_record.py`; 4 failed before the fix. 192 unit tests pass.
 Not changed: rule files written earlier keep the word they have.
 
+## Block 2, N5: the shell reader (6 Dec 16:49)
+The fault, in the version on `main` until now: the reader in `solution/lib/st/block.py` split a
+command on every `&` and newline and knew nothing of heredocs. One failing command was fed through
+`solution/hooks/run.sh` by hand, with the fields Claude Code sends for `PostToolUseFailure`:
+`psql "$DATABASE_URL" <<SQL`, a body of two lines, `SQL`. Before the fix the store held
+`["failed:<first word of the second body line>"]`. After it: `["failed:psql"]`. The README said no
+command argument is kept; that was not true for a heredoc and is true now.
+
+What the reader does now (`_read`, `_segments`):
+- `2>&1`, `>&2`, `&>file`, `>|file` are one redirection each; their `&` and `|` separate nothing.
+  A redirection glued to a word ends the word (`lint:fix>out.log`).
+- A heredoc body is data: not split into commands, not named as files, never read by the learn job.
+- A backslash before a line break joins the lines. A backslash before another character keeps it
+  from being an operator or a quote.
+- `#` at the start of a word begins a comment. Needed so that a comment that mentions `<<EOF` does
+  not start a heredoc; it also makes a comment with an apostrophe readable.
+- Not a heredoc: `<<<`, and `<<` inside `(( ))`.
+
+A body is still read as commands in the two cases where the shell runs it, so no block was lost:
+- the command line starts a shell that takes its script from its input: `bash <<EOF`,
+  `cat <<EOF | sh`, `sudo -u x bash`, `docker exec -i web sh`, `ksh`, `fish`, `su`, `sudo -i`,
+  `source /dev/stdin`. A word that names a shell counts wherever it stands in the command;
+- the delimiter is not quoted: each `$( )` in the body is read.
+The learn job (`typed_programs`) reads no body in either case.
+
+The rules-folder guard (`touches_rules`): a body that names `.still-true` still counts, unless
+every program on the heredoc's line only passes its input on (`cat`, `tee`, the read-only list).
+So `cat > notes.md <<EOF` with the folder name in the text passes, and `python3 - <<EOF` does not.
+
+What changes for Claude: the deny text is unchanged. Which commands are stopped changes.
+- No longer stopped: a banned command that is only text in a heredoc (a note, a commit message,
+  a Python script); a note that mentions the rules folder.
+- Now stopped, missed before: a banned command split with a backslash and a line break; a banned
+  command after a heredoc or comment that holds an apostrophe; `X>file` glued to the banned word.
+- A rule for files now also reaches a multi-line `sed -i` command (see below).
+
+Checks:
+- `tests/test_shell_reader.py`, 30 tests, written first; 222 unit tests pass.
+- Old and new reader compared on the 332 distinct Bash commands found in the saved test runs:
+  76 had a digit from `2>&1` read as a program; 1 had words of a Python heredoc read as programs;
+  2 multi-line commands were unreadable before (so nothing in them was blocked or tied to a file
+  rule) and are read now. No command lost a deny; the rules-folder guard gave the same answer on all.
+- 1,128 generated heredoc commands (47 owners, 4 delimiter forms, 6 bodies): the denies that went
+  away are the data cases above. Four owners that do run the body were found this way and fixed
+  (`sudo -u x bash`, `ksh` and `fish`, `su`, `source /dev/stdin`).
+Not run: any Claude session, capture or end-to-end run.
+
+Still not caught, named in the README: a body run by another program (`python3 - <<EOF`), a
+command in backticks, `$( )` inside a double-quoted word.
+
 ## Architecture
 `python3` standard library, tested with `/usr/bin/python3` (3.9.6). No network.
 

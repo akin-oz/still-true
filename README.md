@@ -195,6 +195,11 @@ hand-started hook of the installed copy were checked), Windows, and projects wit
   built from variables at run time, started by `xargs` or `find -exec`, inside a script file, or as
   `npm --prefix web run X` or `yarn workspace web X` (checked: these five are not caught). Claude
   is told of each block at session start, which is advice, not a block.
+- The body of a heredoc is read as data: nothing in it is blocked, named as a file or kept. Two
+  cases are read as commands, because the shell runs them: a body fed to a shell (`bash <<EOF`,
+  `cat <<EOF | sh`, `su`, `sudo -i`, `source /dev/stdin`), and `$( )` in a body whose delimiter is
+  not quoted. Not caught (checked): a body that another program runs, such as `python3 - <<EOF`
+  calling the command; a command in backticks; `$( )` inside a double-quoted word.
 - After `pnpm`, `yarn` or `bun`, a first word that is not one of the tool's own subcommands in the
   plugin's list is read as a script name. So a block on `npm run X` also blocks `pnpm X`; if `X` is a
   subcommand the list does not know, that is a false block. `bun test` and `bun build` are never read as
