@@ -416,6 +416,39 @@ holds `hooks/run.sh`, `hook.py` and all seven modules of `lib/st`. Its SessionSt
 by hand through `run.sh` with a sample event, printed the contract. Not run: a model session on
 the installed copy (the config is signed out).
 
+## Decisions on the next-week plan, and the plan to the deadline (6 Dec 16:23)
+The developer answered the open decisions of `docs/NEXT-WEEK.md`. Item numbers (N2, N5, ...) are
+that file's. Recorded here before any code changes; nothing below is built yet.
+
+1. **The freeze lifts for N5 and N4.** N5 (nothing typed is kept: heredoc bodies, continuations,
+   redirect words) goes first, tests first. N4 (`never run` lines of CLAUDE.md) only after its
+   decision table.
+2. **A CLAUDE.md `never run` line with words after the command does not block**, for example
+   "in watch mode" or "on prod", unless the rest of the line is a reason or "use `Y`". The demo
+   line "Never run `npm run chromatic`, it uploads snapshots and uses paid credits." must still
+   block. This replaces the list of condition words from the section of 5 Dec 23:57 as the test
+   for which lines block.
+3. **A ban on a bare tool (`npm`) matches only that tool as typed**, not `pnpm`, `yarn` or `bun`.
+4. **Not for this hackathon:** a block for file edits (N19) and a change of the project root (N17).
+5. **Order to the deadline:** N2, N12, N5, N4, N3, N6, then N14 if there is time, then the docs
+   pass (N11), then a freeze on Tue 8 Dec 11:00 at version 1.5.0. Out: N22 and the items ranked
+   12 to 24, except N11, which is named in the order.
+
+How the main session reads two points, to be corrected by the developer if wrong:
+- "Tue 11:00" is taken as Tue 8 Dec 11:00 local time, 24 hours before the hand-in.
+- N1 (run every case the default-mode way), N7 (Linux, fresh install, interactive session) and
+  N10 (video, submission text) are ranked 2, 4 and 10 and are not in the order. They are taken
+  as not planned for the main session; N10 is the developer's own.
+
+What decision 2 leaves for the N4 decision table: what counts as "a reason" (the demo line gives
+one form: a comma, then a clause), and each of its rows marked block or pass by the developer
+before the parser changes.
+
+Every change under this plan follows the standing rules: test first for blocking and the secret
+guard, and a rerun of all of `tests/capture/cases.json` if the capture wording or `record`
+changes. As after earlier versions, the main session checks the install from GitHub once 1.5.0
+is pushed.
+
 ## Architecture
 `python3` standard library, tested with `/usr/bin/python3` (3.9.6). No network.
 
