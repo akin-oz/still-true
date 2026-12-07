@@ -122,7 +122,12 @@ the whole record and the value is never echoed back; Claude is told to record th
 the value. The checks:
 
 - known token shapes, UUIDs, base32 seeds, `Basic` and `Bearer` headers, chat webhook addresses
-- `password = ...`, `password is ...`, `token <value>`, `?key=...` and `--password ...` forms
+- the word after a secret label, whatever its shape: `password is X` (also `password for staging is X`),
+  `password = X`, `password: X` and a quoted word after the label. The labels are password, passwd, pwd,
+  passphrase, secret, token, API key, access key and private key, also inside a name (`dbPassword`,
+  `API_TOKEN`). X passes only when it is a reference (`$VAR`, `<...>`, a path), has fewer than four
+  letters and digits, or is one of 387 ordinary words about secrets ("required", "stored", "rotate")
+- `token <value>` with nothing in between, `?key=...` and `--password ...`, where the value needs digits
 - credentials in URLs
 - random-looking strings of 20 characters or more, in one case or mixed, and long hex strings
 - every value under a secret-named key in any `.env*`, `*.env`, `.flaskenv`, `.npmrc` or `.pypirc` file
@@ -130,12 +135,17 @@ the value. The checks:
 - secret-named environment variables
 
 When unsure, the guard refuses. Known limits: a short secret with no label, not in any of those files,
-can pass, and so can a password made of ordinary words, also with a label in front of it (checked:
-`the password is swordfish-battery` passes, `the db password is hunter2` is refused). A rule that quotes
+can pass. So can a password of ordinary words when nothing joins it to its label (`use the password
+swordfish-battery`, `the passwords are ...`), and a value of fewer than four letters and digits after a
+label (`the password is abc`). With "is", "=", ":" or quotes it is refused (`the password is
+swordfish-battery`, `the staging password is admin`). The price: a sentence about a secret whose next
+word is not on the list is refused too (`the token is JWT-based`, `the token is 3600 seconds old`).
+A rule that quotes
 a long hex string or a UUID, such as a commit ID, is refused. So is a rule that uses an ordinary word
 which is also a value in one of those files and in no committed file (`APP_NAME=harbour`, then a rule
 about "harbour"); the refusal does not say which word. Sentences about secrets ("the token
-endpoint is /oauth2/token", `TOKEN_TTL=604800`) are meant to pass; 20 such sentences are in the tests.
+endpoint is /oauth2/token", "the password is stored in the vault", `TOKEN_TTL=604800`) are meant to pass;
+44 such sentences are in the tests.
 
 ## Network and model calls
 

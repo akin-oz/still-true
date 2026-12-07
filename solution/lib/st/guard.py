@@ -33,7 +33,7 @@ SHAPES = re.compile("|".join((
     r"discord(?:app)?\.com/api/webhooks/\d+/\S{20,}",
     r"--(?:password|passwd|pwd)[= ]\s*(?=[^\s$]*\d)[^\s$]{4,}",
 )))
-_LABEL = r"(?:password|passwd|pwd|secret|token|api[_ -]?key)"
+_LABEL = r"(?:password|passwd|pwd|passphrase|secret|token|api[_ -]?key|access[_ -]?key|private[_ -]?key)"
 # In each form the last group is the value; a first group, when there are two, is the name or the words before it.
 ASSIGNED = (
     # token = X, api_key: X. X needs a digit.
@@ -50,6 +50,46 @@ ASSIGNED = (
 )
 # "the password for staging is X". Group 1 is what stands between the label and "is", group 2 the value.
 SAID = re.compile(r"(?i)" + _LABEL + r"\b([^.\n]{0,40}?)\b(?:is|was)\s+['\"]?([^\s'\"]{6,})")
+# A value after a label counts whatever its shape. Three ways to give one: "the password is X" (also
+# "the password for staging is X"), "password=X" or "password: X", and "the token 'X'". X is the last group.
+PLAINLY = re.compile(r"(?i)" + _LABEL + r"\b(?:\s+(?:for|to|of|on|in|at|here|there|we use|you need)\b[^.,;:\n]{0,30}?)?"
+                     r"\s+(?:is|was)\s+['\"]?([^\s'\"]+)")
+GIVEN = re.compile(r"(?i)(?<![A-Za-z0-9])([\w-]*" + _LABEL + r"[\w-]*)['\"]?\s*[=:]\s*['\"]?([^\s'\"]+)")
+QUOTED = re.compile(r"(?i)" + _LABEL + r"\b\s+['\"]([^\s'\"]+)['\"]")
+LABEL_WORDS = ("password", "passwd", "pwd", "passphrase", "secret", "token", "apikey", "accesskey", "privatekey")
+# Ordinary words that say something about a secret instead of giving it: "the password is required",
+# "token: rotate it monthly". A word that is not here, after a label, is taken for the value. Nouns that
+# are passwords in real life ("admin", "default", "staging") are left out on purpose.
+ORDINARY = frozenset("""
+    that this these those what which where when whatever there here then than them they their your yours ours
+    with without from into onto over under after before between about above below inside outside only also
+    just still already always never sometimes often usually currently today again once twice every each some
+    none nothing something anything everything somewhere elsewhere everywhere nowhere both either neither more
+    less most very really quite much many same different other another such like unlike because since until
+    while unless although though whether however therefore plus even ever soon later back away down long short
+    being been have does done will would should could must might shall cannot first second last next what's
+    likely unlikely probably possibly maybe almost nearly exactly simply basically essentially actually
+    typically normally generally automatically manually strictly fully partly completely entirely
+    required optional mandatory needed necessary important sensitive insensitive secret private public personal
+    shared unique random generated derived created issued minted signed unsigned encrypted unencrypted encoded
+    decoded hashed salted stored kept saved held written read loaded fetched pulled injected mounted provided
+    supplied passed sent returned given taken used unused reused unset defined undefined configured managed
+    handled owned controlled rotated refreshed renewed replaced changed updated reset revoked removed deleted
+    dropped gone missing absent present empty blank null invalid valid wrong right correct incorrect expired
+    stale fresh current outdated temporary permanent lived limited unlimited scoped bound tied linked checked
+    validated verified tested logged masked redacted hidden visible shown printed exposed leaked compromised
+    safe unsafe secure insecure weak strong fine okay good enough broken working available unavailable ready
+    case time single based level specific wide side free aware dependent independent readable writable opaque
+    base64 known unknown documented described listed named called located found placed committed tracked
+    ignored excluded included allowed forbidden blocked denied accepted rejected refused expected cached synced
+    copied going coming getting supposed meant intended designed considered treated assumed guaranteed
+    rotate keep store save don't dont send pass load fetch check change refresh renew generate create copy take
+    treat make mask redact hide hash encrypt sign verify validate test print share commit remove delete revoke
+    replace update request require expect avoid prefer inject mount export import define configure manage
+    handle look find pull push write call wait note remember leave move give tell please
+    string number boolean object bytes true false
+""".split())
+
 # Words that show a sentence is about the thing, not its value: "token lifetime is 15min".
 ABOUT = re.compile(r"(?i)\b(?:hash(?:ing|ed|es)?|field|endpoint|lifetime|length|policy|rotation|expir\w*|format|header|"
                    r"name|file|manager|reset|prompt|form|input|column|type|strength|scheme|algorithm|check|"
@@ -209,7 +249,39 @@ def _random_looking(text):
     return turns >= 4 and in_runs * 2 < letters
 
 
+def _names_a_secret(name):
+    """Whether a label is a whole part of the name: `dbPassword` and `API_TOKEN` yes, `PWDEBUG` and `tokenizer` no."""
+    parts = [part.lower() for part in re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+", name)]
+    whole = set(parts) | {a + b for a, b in zip(parts, parts[1:])}
+    return any(label in whole or label + "s" in whole for label in LABEL_WORDS)
+
+
+def _plain_value(word):
+    """Whether the word that follows a label has to be taken for its value. Its shape plays no part: only a
+    reference, a path, a word with under four letters and digits or an ordinary word about secrets passes."""
+    word = word.rstrip(".,;:!?)")
+    # Fewer than four letters and digits: a short word ("the", "set") or a placeholder ("...", "****").
+    if len(re.findall("[A-Za-z0-9]", word)) < 4 or NOT_A_VALUE.search(word):
+        return False
+    low = word.lower()
+    return not (low in ORDINARY or all(part in ORDINARY for part in low.split("-")))
+
+
+def _after_label(text):
+    if any(_plain_value(match.group(1)) for match in PLAINLY.finditer(text)):
+        return True
+    if any(_plain_value(match.group(1)) for match in QUOTED.finditer(text)):
+        return True
+    for match in GIVEN.finditer(text):
+        name = match.group(1)
+        if _names_a_secret(name) and not SETTING.search(name) and _plain_value(match.group(2)):
+            return True
+    return False
+
+
 def _assigned(text):
+    if _after_label(text):
+        return True
     for form in ASSIGNED:
         for match in form.finditer(text):
             if NOT_A_VALUE.search(match.group(match.lastindex)):
