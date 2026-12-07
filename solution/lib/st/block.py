@@ -483,17 +483,62 @@ def typed_programs(command):
 
 READ_ONLY = {"cat", "ls", "head", "tail", "grep", "rg", "jq", "wc", "stat", "file", "less", "tree", "diff",
              "still-true"}
-GIT_READ = {"log", "show", "diff", "status", "blame", "add", "ls-files"}
+# Programs that only print, test or look: naming the folder to them changes nothing in it. Left out on
+# purpose: readers that an option can make run another program (`bat --pager`, `ag --pager`) or write a
+# file (`sort -o`, `uniq IN OUT`, `sed`, `awk`).
+NAMES_ONLY = {"echo", "printf", "test", "[", "true", "false", "find", "du", "nl", "od", "cut", "cmp", "basename",
+              "dirname", "realpath", "readlink", "md5", "shasum", "sha256sum", "strings", "more", "pwd",
+              "which", "type"}
+FIND_CHANGES = {"-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls"}
+# Git subcommands that leave the files of the working folder as they are. `commit` is here: its message may
+# name the folder, and a commit changes no file.
+GIT_READ = {"log", "show", "diff", "status", "blame", "add", "ls-files", "commit", "ls-tree", "cat-file",
+            "check-ignore", "rev-parse", "rev-list", "shortlog"}
+GIT_PLAIN_OPTIONS = {"--no-pager", "-P", "--paginate", "--no-optional-locks"}
+NOWHERE = {"/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty"}
+# A pipe, or a command whose output is put into another command.
+FEEDS = re.compile(r"(?<!\|)\|(?!\|)|\$\(|`|<\(")
 
 
-def _reads_only(run):
-    if run[0] == "git":
-        return len(run) > 1 and run[1] in GIT_READ
-    return run[0] in READ_ONLY and not any(">" in token for token in run)
+def _redirections(run):
+    """Split one command into its words and the files it writes through a redirection.
+    `2>/dev/null` and `2> /dev/null` are one redirection each; `2>&1` writes no file; `< file` reads."""
+    words, written, i = [], [], 0
+    while i < len(run):
+        token = run[i]
+        found = REDIRECTION.match(token)
+        if not found:
+            words.append(token)
+            i += 1
+            continue
+        sign, target = found.group(), token[found.end():]
+        if not target and i + 1 < len(run):
+            target, i = run[i + 1], i + 1
+        i += 1
+        reads = "<" in sign and ">" not in sign
+        copies = sign.endswith("&") and (target.isdigit() or target == "-")
+        if not reads and not copies:
+            written.append(target)
+    return words, written
+
+
+def _reads_only(words):
+    """Whether a command, given without its redirections, leaves files alone."""
+    if not words:
+        return True
+    if words[0] == "git":
+        rest = words[1:]
+        while rest and rest[0] in GIT_PLAIN_OPTIONS:
+            rest = rest[1:]
+        return bool(rest) and rest[0] in GIT_READ
+    if words[0] == "find":
+        return not any(word in FIND_CHANGES for word in words)
+    return words[0] in READ_ONLY or words[0] in NAMES_ONLY
 
 
 def touches_rules(command):
-    """True when a shell command could change files under .still-true/. Reading them is fine."""
+    """True when a shell command could change files under .still-true/. Reading them, or naming the folder
+    in a message, is fine. A command that cannot be read and names the folder counts as a change."""
     if ".still-true" not in command:
         return False
     try:
@@ -507,13 +552,24 @@ def touches_rules(command):
                 return True
     except ValueError:
         return True
+    split = [_redirections(run) for run in runs]
+    # When one command's output can reach another, a program that prints the folder's name (`echo`, `find`)
+    # passes only if nothing in the whole command changes files: `echo .still-true | xargs rm` must not pass.
+    fed_on = bool(FEEDS.search(command)) and not all(_reads_only(words) for words, _ in split)
     inside = False
-    for run in runs:
-        mentions = any(".still-true" in token for token in run)
-        if run[0] == "cd" and mentions:
+    for words, written in split:
+        # A redirection into the folder, one whose target is worked out at run time, or any file written
+        # after a `cd` into the folder.
+        if any(".still-true" in target or "$" in target or "`" in target or (inside and target not in NOWHERE)
+               for target in written):
+            return True
+        mentions = any(".still-true" in word for word in words)
+        if words and words[0] == "cd" and mentions:
             inside = True
             continue
-        if (mentions or inside) and not _reads_only(run):
+        if (mentions or inside) and not _reads_only(words):
+            return True
+        if mentions and fed_on and words[0] in NAMES_ONLY:
             return True
     return False
 

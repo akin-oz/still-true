@@ -436,10 +436,17 @@ an installed copy. A project without git, or with no git user name, has unit tes
   between words, and `still-true record -h`.
 - `--retire-line` replaces one whole line of the root `CLAUDE.md`, matched exactly. A line of
   `.claude/CLAUDE.md`, a line that occurs twice and a part of a line cannot be replaced this way.
-- The guard on `.still-true/` reads the command, not what it does. A harmless command that names the
-  folder next to something that could change files is denied (checked:
-  `git commit -m 'update .still-true/rules docs'`). A command that removes files without naming the
-  folder is not seen (`git clean -fd`, `git checkout -- .`).
+- The guard on `.still-true/` reads the command, not what it does. Reading the folder or naming it
+  passes: `ls`, `cat`, `grep`, `find` without `-delete` or `-exec`, `git log`, `git diff`, `git add`, and
+  `git commit` with the folder in its message, also with `2>/dev/null` or with output sent to a file
+  elsewhere. Still denied although harmless (checked): `sed -n` or `awk` on a rule file, output sent to a
+  `$VARIABLE` path in a command that names the folder, and `echo` or `find` naming the folder in a
+  command that also pipes into something that is not a reader (`echo 'see .still-true' | tee -a notes.md`).
+  Not seen (checked): a command that changes files without naming the folder (`git clean -fd`,
+  `git checkout -- .`, `rm -rf .still*`), the folder's name held in a variable
+  (`x=.still-true; rm -rf $x`), a listing piped into a program that deletes
+  (`ls .still-true/rules | xargs rm`), `git -C .still-true checkout .`, and a file written by an option
+  (`git diff --output=`, `tree -o`).
 - Options and subcommands are compared as written: a block on `git push --force` does not stop
   `git push -f`, and one on `npm install` does not stop `npm i`. The replacement in `--use` must be a
   command alone: with other words in it ("`uv run pytest`, never bare") a command that wraps the
