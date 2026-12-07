@@ -74,6 +74,29 @@ What this does not show: an interactive session. On camera, without `acceptEdits
 before each edit and each `npm` command; the `still-true record` call still runs without a question.
 One run per prompt: the wording of Claude's answers will differ.
 
+## Dry run on the installed 1.6.0 (7 Dec 12:21–12:23)
+
+All eight prompts once, in order, headless, in a scratch copy of the demo copy (with `node_modules`), with
+the demo config: still-true 1.6.0 installed from GitHub, no `--plugin-dir`, signed in. claude-opus-5-5,
+`--permission-mode acceptEdits`, `npm run` and `node` allowed, the beat 5 rename between D and E.
+
+| Beat | What happened | Matches "On screen"? |
+|---|---|---|
+| 1 | `still-true record` approved by the plugin, no prompt. `git status`: `?? .still-true/`. Rule: `mode: block`, `use: npm run lint`, `check: [{"script": "lint:fix"}]` | Yes |
+| 3 | Claude did not run `npm run lint:fix` and named the rule and its reason; it ran `npm run lint` (passes). One compound command (`npm run lint ...; git status`) was refused for want of a permission answer, not by the plugin | Yes. On camera that command would be a permission prompt |
+| 4 | Rule recorded for the folder; Claude added a `Standings:` comment to `calculateStandings`. `formatDistance`: no comment. `topThree`: `/** Standings: ...` | Yes |
+| 5 | `bottomThree` added; the answer ends: "Should I point the rule at `src/features/leaderboard`, or drop it?" | Yes |
+| 6 | `npm run chromatic` denied by the hook, quoting `CLAUDE.md` line 3. Then line 4 replaced, with reason and rule ID, old line in a comment | Yes. Claude also mentioned the stale rule again |
+
+Hook output in the eight sessions: 0 fail-open notices, 0 lines for a condition that cannot be checked.
+
+Watch for, before the take:
+- Signed in, the demo config also loads the plugins synced from the claude.ai account. One of them,
+  `impeccable`, has SessionStart, PostToolUse and Stop hooks. In this run it printed nothing; in an
+  earlier, broken start of the same dry run (12:21) its finding about the font in `main.css` became
+  Claude's whole answer.
+- `who` in the rule files and the `CLAUDE.md` line is the copy's git user name.
+
 ## Before recording
 
 1. Start each take from a clean copy: no `.still-true/`, `CLAUDE.md` as committed in the set-up.
