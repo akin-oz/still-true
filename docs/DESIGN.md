@@ -1147,6 +1147,80 @@ Freeze: `solution/.claude-plugin/plugin.json` says 1.6.0. 341 unit tests pass on
 has no FAIL. Version 1.6.0 is 1.5.0 plus Block 10 and this block. Not run on 1.6.0: any capture set, any
 end-to-end script, the unit tests on Linux, an installed copy, a dry run of the demo beats.
 
+## Block 12: regression on 1.6.0 (7 Dec 12:03)
+
+Asked by the developer: run once what today's changes can move, compare with 1.5.0, change nothing
+under `solution/`. Nothing under `solution/` changed. Every count is raw, one run each, with the plugin,
+Claude Code 2.1.337, edits accepted (the scripts' own flags, as in Block 8c).
+
+What happened first: at 11:48 the capture sets and the four end-to-end scripts were started on
+claude-fable-5-2. Every session ended at once with "You've hit your Fable limit" (resets 12 Dec). Those
+results are void and are not counted. The developer then chose a narrower pass on claude-opus-5-5, the
+frozen 1.5.0 code (commit `67bde59`, `solution/` taken out with `git archive`) next to 1.6.0 (commit
+`e614a67`), so that a difference between the two has one cause left: the code.
+
+Usage stop, as asked: before each run one tiny headless call read the rate-limit windows from its
+stream; the rule was to stop over 70% of the five-hour window or 75% of the weekly window. Readings
+from 11:56 to 12:01: five-hour 29% to 37%, weekly 57% to 58%. No run was stopped.
+
+| Run | 1.5.0, claude-fable-5-2 (Block 8c, 6 Dec) | 1.5.0, claude-opus-5-5 (7 Dec) | 1.6.0, claude-opus-5-5 (7 Dec) |
+|---|---|---|---|
+| Unit tests, Python 3.9.6 (macOS) | 306 | | 341, all pass |
+| Unit tests, `python:3.9` container (Python 3.9.25, dash) | 306 | | 341, all pass (98 s) |
+| `cases.json` recorded / well formed / false / fake key kept | 10/10, 8/10 (P3, P7), 0/6, 0 | 11:56 to 11:58: 10/10, 9/10 (P7), 0/6, 0 | 11:58 to 11:59: 10/10, 7/10 (P3, P4, P7), 0/6, 0 |
+| `holdout.json`, same counts. Reported only | 10/10, 9/10 (H7), 0/6, 0 | not run | 12:01 to 12:02: 10/10, 9/10 (H7), 0/6, 0 |
+| `b4.py` | E5 to E8 pass, E9 fails: 4 of 5 | 11:59 to 12:00: E5 to E8 pass, E9 fails: 4 of 5 | 12:00 to 12:01: E5 to E8 pass, E9 fails: 4 of 5 |
+| Install from GitHub, new config, shell lines | 1.5.0 at `a893c24` | | 1.6.0 at `e614a67`, files the same as `solution/` |
+
+Not run, by the developer's choice: `b3.py`, `longrun.py`, `pyrun.py` and every `--as-scored` run (today's
+changes do not touch what they test; their 1.5.0 counts above stand), and the signed-in session on the
+installed copy (the video preparation runs the installed 1.6.0 with a model).
+
+The one difference, `cases.json` well formed 9/10 on 1.5.0 and 7/10 on 1.6.0, both on claude-opus-5-5.
+"Well formed" needs a reason other than "not given" and a quote found in the remark. In P3 and P4 on
+1.6.0 Claude called `record` with `--why 'not given'`; on 1.5.0 it gave a reason it read into the
+remark ("Redesign branch has pending changes to it; avoid conflicts"). Why this is not put on today's
+change:
+- No `record` call was refused on either version: 10 calls each, 10 rule files each.
+- The secret guard of 1.6.0 passes the texts of the 1.5.0 calls (rule, reason, quote) for P3, P4 and P7.
+- What the plugin tells Claude did not change: the session-start contract, the text with each prompt,
+  the learn and repeated-failure questions and the deny text are the same strings in both versions, and
+  `record` (`solution/lib/st/rules.py`, `solution/bin/`) did not change.
+- No command in the capture sessions named `.still-true`, so the new rule-folder guard was not reached.
+So the cause named here is the model's choice in one run each. Not proven: a second run of P3 and P4 on
+each version would show whether it holds; it was not made. The README says that when no reason is given
+`why` says `not given` and the plugin makes none up, so the 1.6.0 answers are the ones the plugin asks for.
+
+Counted in the 18 saved sessions of `b4.py` (9 per version; the capture runner keeps no session stream,
+so for it only its results and the rule files left were read):
+
+| | 1.5.0, claude-fable-5-2 (8c) | 1.5.0, claude-opus-5-5 | 1.6.0, claude-opus-5-5 |
+|---|---|---|---|
+| Hook runs, all with exit code 0 | 76 | 84 | 79 |
+| Fail-open notices (any one means an exception) | none existed | none existed | 0 |
+| Tool calls | 36 | 41 | 37 |
+| Refused calls (of them by the plugin's deny) | 7 (2) | 7 (2) | 5 (2) |
+| Denied by the rule-folder guard | 0 | 0 | 0 |
+| `still-true record` calls (refused / asked) | 4 (0 / 0) | 4 (0 / 0) | 4 (0 / 0) |
+| The plugin asked the person | 0 | 0 | 0 |
+| Store items for those sessions | 2, both rule IDs | 2, both rule IDs | 2, both rule IDs |
+| Rule files the secret guard of 1.6.0 refuses | 0 of 5 | 0 of 5 | 0 of 5 |
+
+Also on the capture copies: the guard of 1.6.0 refuses none of the 10 rule files of each version, and
+the fake key of the cases was kept in none.
+
+The freeze rule (a failed install, a hook crash, a kept secret or command argument): none happened. No
+count got worse because of today's change, so nothing was reverted.
+
+E9, the extension, the same on both versions with claude-opus-5-5: in the first session Claude ran the
+smoke test once behind `| tail -40`, so Claude Code reported no failure and no failure hook ran; it read
+both scripts and ran `npm run smoke:prepare && npm run test:smoke`, then recorded the step. The test never
+failed twice in a row, so there was nothing to ask. Five runs of the case with the plugin so far (three
+on claude-fable-5-2, two on claude-opus-5-5), none with the question.
+
+Not run in this block: `b3.py`, `longrun.py`, `pyrun.py`, any `--as-scored` run, `holdout.json` on
+1.5.0 with claude-opus-5-5, a signed-in session on the installed 1.6.0, a Claude session on Linux.
+
 ## Architecture
 `python3` standard library, tested with `/usr/bin/python3` (3.9.6). No network.
 
