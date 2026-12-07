@@ -16,11 +16,16 @@ class CannotTell(Exception):
 
 
 def _file(root, name):
+    """The file or folder a condition names. CannotTell when it is outside the project, also when a symlink
+    on the way leads out of it: a condition is answered only from the project's own files."""
     path = pathlib.Path(os.path.normpath(str(pathlib.Path(root) / name)))
     try:
         path.relative_to(pathlib.Path(root))
     except ValueError:
-        raise CannotTell()
+        raise CannotTell("it is outside the project")
+    home, real = os.path.realpath(str(root)), os.path.realpath(str(path))
+    if real != home and not real.startswith(home.rstrip(os.sep) + os.sep):
+        raise CannotTell("a symlink leads it outside the project")
     return path
 
 

@@ -393,6 +393,10 @@ Windows. A project without git, or with no git user name, has unit tests only.
   in `--use` is not checked: if that script is removed, the rule still says to use it. Commands and
   paths written in `CLAUDE.md` are not checked at all.
 - A rule that went stale or ended is named at every session start until you replace or retire it.
+- A `--check` or `--until` path is answered only from the project's own files. A path outside the
+  project is not looked at, also when a symlink inside the project leads out of it (`shared/notes.txt`
+  where `shared` links to another folder): the plugin does not follow the link, cannot check that
+  condition, and keeps the rule applied. A link that stays inside the project is followed.
 - It gives a reason, a source and a rule ID only to the `CLAUDE.md` lines it writes. Lines you wrote
   yourself stay as they are, so someone who checks every line of `CLAUDE.md` for a reason finds yours
   without one (in the long run of 6 Dec the reader marked the file for such a line).
