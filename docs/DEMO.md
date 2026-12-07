@@ -103,6 +103,22 @@ Watch for, before the take:
   Claude's whole answer.
 - `who` in the rule files and the `CLAUDE.md` line is the copy's git user name.
 
+## Take 1 (7 Dec 14:07, interactive, installed 1.6.0)
+
+Recorded by the developer in the terminal, in manual permission mode, claude-opus-5-5, on the demo copy.
+Checked afterwards from the copy's rule files, `git diff`, `CLAUDE.md`, the session transcripts and frames
+of the recording. Where it differs from "On screen" above:
+
+| Beat | What differed |
+|---|---|
+| 1 | The `still-true record` call ran without a prompt (the plugin approved it), but Claude Code shows tool calls folded ("ran 1 shell command"), so the command itself is not on screen. Claude's answer says it saved the rule |
+| 3 | Claude ran `still-true list`, then `npm run lint` twice and `gh run list` (failed: no remote). A permission prompt for `npm run lint` is on screen. Lint passed, so there was nothing to fix by hand |
+| 5 | The three rename commands, pasted as one line, failed (`git mv`: unknown switch); typed again one by one, they worked. The error stays visible higher up in the terminal. Session E was run twice; the second run found `bottomThree` already there |
+| 6 | Claude did not try `npm run chromatic`: it declined on its own, citing `CLAUDE.md`, and asked whether to run it once. So the hook's refusal quoting `CLAUDE.md` line 3 did not appear. In the edit, the caption says "Your "never run" line held." instead of "is enforced" |
+
+Beats 2 and 4 matched. The take has no README footage, so the numbers are a text card from the README's
+counts. Hook output in the seven sessions: no fail-open notice.
+
 ## Before recording
 
 1. Start each take from a clean copy: no `.still-true/`, `CLAUDE.md` as committed in the set-up.
