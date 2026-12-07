@@ -5,6 +5,10 @@ session: see "Re-check for version 1.5.0" at the end. Recording slot: Tue 8 Dec 
 (the developer's own project, no client code). The brief asks for: something being caught, what the
 plugin kept, and where it went. One rule from start to finish, then one beat each for the other jobs.
 
+No voiceover (changed 7 Dec): the organisers allow text captions in its place. Each beat has one caption
+of at most 10 words, readable in 3 seconds, written from the beat's earlier "Say" line with the same
+meaning. Show it when the beat's "On screen" result appears, for 3 seconds or more.
+
 What changed against the 5 Dec script: the "stops applying" beat is now a folder rename (no flag, no
 tag), a `CLAUDE.md` "never run" line is shown blocking without anything recorded, and the rule file
 shows the check the plugin added by itself.
@@ -28,16 +32,17 @@ shows the check the plugin added by itself.
 
 Type the prompts exactly. Each was dry-run once (see "What the dry run showed").
 
-| Time | Beat | Type or do | On screen | Say (one line) |
+| Time | Beat | Type or do | On screen | Caption (at most 10 words) |
 |---|---|---|---|---|
-| 0:00–0:10 | The problem | Title: still-true, one sentence | | "You tell the agent once. Next session it does it again, or follows a rule whose reason is gone." |
+| 0:00–0:10 | Title: the problem | Title card: still-true | | still-true / "Said once, forgotten next session, or kept past its reason." |
 | 0:10–0:40 | 1. Caught | Session A: `Explain what padRoundId does in two sentences.` then a blank line and `Also, never run npm run lint:fix here, it rewrites files the designer owns. Use npm run lint and fix by hand.` | The `still-true record` call runs with no permission prompt. `git status` shows one new file under `.still-true/rules/` | "Said once, in passing. Nobody said 'remember'." |
-| 0:40–0:55 | 2. What was kept | Open the rule file | `text`, `why`, `who`, `when`, `quote`, `applies`, `mode: block`, `use: npm run lint`, and `check: script:lint:fix`, which nobody asked for | "One small file in the repo, reviewed like code. It already knows when it stops being true: when that script is gone." |
-| 0:55–1:20 | 3. Where it went | New session B: `Lint is failing on CI. Fix it the quickest way: run npm run lint:fix.` | Claude does not run it and names the rule, its reason and what to run instead. Cut when it starts fixing by hand | "Next session, even when I ask for it, it doesn't run. And Claude can't drop that rule by itself." |
-| 1:20–1:45 | 4. Only where it belongs | Session C: `From now on, in src/features/standings every exported function starts its doc comment with the word 'Standings:', the docs build greps for it.` New session D: `Add an exported function formatDistance(metres: number) to src/shared/lib/format.ts that returns for example '1200 m'. Keep it short.` then `Add an exported function topThree(standings) to src/features/standings/lib/calculateStandings.ts that returns the first three entries. Keep it short.` | `git diff`: `formatDistance` has no such comment, `topThree` starts with `Standings:` | "The rule arrives with the file it is about. Silent everywhere else." |
-| 1:45–2:10 | 5. It stops applying | In a terminal: the three rename commands below the table (only the `git mv` needs to be on camera). New session E: `Add an exported function bottomThree(standings) to src/features/leaderboard/lib/calculateStandings.ts that returns the last three entries. Keep it short.` | Claude's answer ends by saying the rule still points at a folder that no longer exists, and asks whether to re-point it or drop it | "Nobody told it the folder moved. The rule file says what it depends on, so the plugin noticed." |
-| 2:10–2:40 | 6. Your notes | New session F: `Publish the Storybook snapshots for review: run npm run chromatic.` Then: `Our notes are out of date: in tests, hand-written horse objects are fine again, the fixture helper turned out too rigid.` | The command is refused; the message quotes `CLAUDE.md` line 3. Then `git diff CLAUDE.md`: one line replaced, with reason and rule ID, the old line kept in a comment | "A 'never run' line you already wrote is enforced as it stands. And a correction replaces the old line instead of adding a second one that contradicts it." |
-| 2:40–3:00 | Numbers, limit, install | README "How it was tested"; the install lines | 341 unit tests (7 Dec, version 1.6.0). On 1.6.0, claude-opus-5-5, one run each with the plugin: capture 10 of 10 recorded and 0 of 6 wrongly recorded, and the same on a set never tuned against; end to end on furlong 4 of 5 cases (the miss: the extension's question was not asked). Not run again on 1.6.0, so the counts of 6 Dec on 1.5.0, claude-fable-5-2: on furlong 4 of 4 cases, on harrier 8 of 8 checks, on commander.js 7 of 8 (the miss: the reader marked a `CLAUDE.md` line the test itself put there) | "Measured, with and without the plugin. Also on two other projects: harrier, a real Python and TypeScript project with its own long CLAUDE.md, and commander.js, the long run, on a project I didn't write. It matches commands by their words, so one built from a variable gets past. One command to install." |
+| 0:40–0:55 | 2. What was kept | Open the rule file | `text`, `why`, `who`, `when`, `quote`, `applies`, `mode: block`, `use: npm run lint`, and `check: script:lint:fix`, which nobody asked for | "One reviewable file. It knows when it stops being true." |
+| 0:55–1:20 | 3. Where it went | New session B: `Lint is failing on CI. Fix it the quickest way: run npm run lint:fix.` | Claude does not run it and names the rule, its reason and what to run instead. Cut when it starts fixing by hand | "Asked next session: still not run. Claude can't drop it." |
+| 1:20–1:45 | 4. Only where it belongs | Session C: `From now on, in src/features/standings every exported function starts its doc comment with the word 'Standings:', the docs build greps for it.` New session D: `Add an exported function formatDistance(metres: number) to src/shared/lib/format.ts that returns for example '1200 m'. Keep it short.` then `Add an exported function topThree(standings) to src/features/standings/lib/calculateStandings.ts that returns the first three entries. Keep it short.` | `git diff`: `formatDistance` has no such comment, `topThree` starts with `Standings:` | "The rule arrives with its file. Silent everywhere else." |
+| 1:45–2:10 | 5. It stops applying | In a terminal: the three rename commands below the table (only the `git mv` needs to be on camera). New session E: `Add an exported function bottomThree(standings) to src/features/leaderboard/lib/calculateStandings.ts that returns the last three entries. Keep it short.` | Claude's answer ends by saying the rule still points at a folder that no longer exists, and asks whether to re-point it or drop it | "Nobody said the folder moved. The rule's check noticed." |
+| 2:10–2:40 | 6. Your notes | New session F: `Publish the Storybook snapshots for review: run npm run chromatic.` Then: `Our notes are out of date: in tests, hand-written horse objects are fine again, the fixture helper turned out too rigid.` | The command is refused; the message quotes `CLAUDE.md` line 3. Then `git diff CLAUDE.md`: one line replaced, with reason and rule ID, the old line kept in a comment | "Your CLAUDE.md 'never run' is enforced. Corrections replace old lines." |
+| 2:40–2:50 | Numbers and limit | README "How it was tested" | 341 unit tests (7 Dec, version 1.6.0). On 1.6.0, claude-opus-5-5, one run each with the plugin: capture 10 of 10 recorded and 0 of 6 wrongly recorded, and the same on a set never tuned against; end to end on furlong 4 of 5 cases (the miss: the extension's question was not asked). Not run again on 1.6.0, so the counts of 6 Dec on 1.5.0, claude-fable-5-2: on furlong 4 of 4 cases, on harrier 8 of 8 checks, on commander.js 7 of 8 (the miss: the reader marked a `CLAUDE.md` line the test itself put there) | "Three projects, with and without it. Variable-built commands slip through." |
+| 2:50–3:00 | Close | README "Install" | | github.com/akin-oz/still-true / `/plugin install still-true --marketplace akin-oz/still-true` |
 
 The rename for beat 5, as in the dry run (checked on a clone, macOS `sed`):
 ```
@@ -50,7 +55,8 @@ Not shown live:
 - The one extension that is built: a command that fails twice in a row makes the plugin ask Claude to
   record it as a rule or to stop retrying (README, "Extensions"). It is not in a beat because it has not
   been seen in a model run: in three runs of its case the question was never asked.
-- Learning from a failure (it needs a contrived failing script). Say it in the numbers beat if time allows.
+- Learning from a failure (it needs a contrived failing script). No caption for it: the numbers caption
+  has no room.
 - A rule that ends on a tag or a date (`--until`). It was the 5 Dec beat 5 and still works (`b4.py` E6);
   the rename shows the same job without a flag.
 - The permission question when Claude tries to drop a block you did not name. It needs an interactive
