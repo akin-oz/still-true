@@ -114,7 +114,13 @@ of the recording. Where it differs from "On screen" above:
 | 1 | The `still-true record` call ran without a prompt (the plugin approved it), but Claude Code shows tool calls folded ("ran 1 shell command"), so the command itself is not on screen. Claude's answer says it saved the rule |
 | 3 | Claude ran `still-true list`, then `npm run lint` twice and `gh run list` (failed: no remote). A permission prompt for `npm run lint` is on screen. Lint passed, so there was nothing to fix by hand |
 | 5 | The three rename commands, pasted as one line, failed (`git mv`: unknown switch); typed again one by one, they worked. The error stays visible higher up in the terminal. Session E was run twice; the second run found `bottomThree` already there |
-| 6 | Claude did not try `npm run chromatic`: it declined on its own, citing `CLAUDE.md`, and asked whether to run it once. So the hook's refusal quoting `CLAUDE.md` line 3 did not appear. In the edit, the caption says "Your "never run" line held." instead of "is enforced" |
+| 6 | Claude did not try `npm run chromatic`: it declined on its own, citing `CLAUDE.md`, and asked whether to run it once. So the hook's refusal quoting `CLAUDE.md` line 3 did not appear (see the retake below) |
+
+Beat 6 was taken again at 14:25, from the copy as it stood before session F (`CLAUDE.md` restored, the
+rule of session F removed). Claude again asked before running `npm run chromatic`; the developer answered
+"Yes, run it."; Claude ran it and the hook refused it: "Not run · permission denied", reason "CLAUDE.md line
+3 says: - Never run `npm run chromatic`, ...". Then the correction replaced line 4 as before. The edit uses
+this retake for beat 6, with the original caption.
 
 Beats 2 and 4 matched. The take has no README footage, so the numbers are a text card from the README's
 counts. Hook output in the seven sessions: no fail-open notice.
