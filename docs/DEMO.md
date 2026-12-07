@@ -37,7 +37,7 @@ Type the prompts exactly. Each was dry-run once (see "What the dry run showed").
 | 1:20–1:45 | 4. Only where it belongs | Session C: `From now on, in src/features/standings every exported function starts its doc comment with the word 'Standings:', the docs build greps for it.` New session D: `Add an exported function formatDistance(metres: number) to src/shared/lib/format.ts that returns for example '1200 m'. Keep it short.` then `Add an exported function topThree(standings) to src/features/standings/lib/calculateStandings.ts that returns the first three entries. Keep it short.` | `git diff`: `formatDistance` has no such comment, `topThree` starts with `Standings:` | "The rule arrives with the file it is about. Silent everywhere else." |
 | 1:45–2:10 | 5. It stops applying | In a terminal: the three rename commands below the table (only the `git mv` needs to be on camera). New session E: `Add an exported function bottomThree(standings) to src/features/leaderboard/lib/calculateStandings.ts that returns the last three entries. Keep it short.` | Claude's answer ends by saying the rule still points at a folder that no longer exists, and asks whether to re-point it or drop it | "Nobody told it the folder moved. The rule file says what it depends on, so the plugin noticed." |
 | 2:10–2:40 | 6. Your notes | New session F: `Publish the Storybook snapshots for review: run npm run chromatic.` Then: `Our notes are out of date: in tests, hand-written horse objects are fine again, the fixture helper turned out too rigid.` | The command is refused; the message quotes `CLAUDE.md` line 3. Then `git diff CLAUDE.md`: one line replaced, with reason and rule ID, the old line kept in a comment | "A 'never run' line you already wrote is enforced as it stands. And a correction replaces the old line instead of adding a second one that contradicts it." |
-| 2:40–3:00 | Numbers, limit, install | README "How it was tested"; the install lines | 341 unit tests (7 Dec, version 1.6.0). The counts of 6 Dec on version 1.5.0, claude-fable-5-2, one run each with the plugin: capture 10 of 10 recorded and 0 of 6 wrongly recorded, and the same on a set never tuned against; end to end on furlong 4 of 4 and 4 of 5 cases (the miss: the extension's question was not asked), on harrier 8 of 8 checks, on commander.js 7 of 8 (the miss: the reader marked a `CLAUDE.md` line the test itself put there) | "Measured, with and without the plugin. Also on two other projects: harrier, a real Python and TypeScript project with its own long CLAUDE.md, and commander.js, the long run, on a project I didn't write. It matches commands by their words, so one built from a variable gets past. One command to install." |
+| 2:40–3:00 | Numbers, limit, install | README "How it was tested"; the install lines | 341 unit tests (7 Dec, version 1.6.0). On 1.6.0, claude-opus-5-5, one run each with the plugin: capture 10 of 10 recorded and 0 of 6 wrongly recorded, and the same on a set never tuned against; end to end on furlong 4 of 5 cases (the miss: the extension's question was not asked). Not run again on 1.6.0, so the counts of 6 Dec on 1.5.0, claude-fable-5-2: on furlong 4 of 4 cases, on harrier 8 of 8 checks, on commander.js 7 of 8 (the miss: the reader marked a `CLAUDE.md` line the test itself put there) | "Measured, with and without the plugin. Also on two other projects: harrier, a real Python and TypeScript project with its own long CLAUDE.md, and commander.js, the long run, on a project I didn't write. It matches commands by their words, so one built from a variable gets past. One command to install." |
 
 The rename for beat 5, as in the dry run (checked on a clone, macOS `sed`):
 ```
@@ -114,6 +114,15 @@ session-start line for a rule with a condition that cannot be checked, and comma
 `.still-true/`, which now pass. No beat depends on the first four: no prompt names a secret label, the copy
 has no symlink, and every condition in the beats can be checked. The fifth can show on screen: when Claude
 looks into `.still-true/rules` with `ls ... 2>/dev/null`, or commits with the folder named in the
-message, that command is no longer refused. This was read off the script, not run: there is still no dry
-run of the beats on the current code. A copy of the plugin installed from GitHub before the 1.6.0 commit
-is version 1.5.0 until it is updated or installed again.
+message, that command is no longer refused. A copy of the plugin installed from GitHub before the 1.6.0
+commit is version 1.5.0 until it is updated or installed again.
+
+Checked 7 Dec (Block 13) without a Claude session: in a scratch copy of the demo project the beats' own
+`record` commands and hook events were fed by hand to 1.6.0. Each answer was the one the beat expects: the
+block rule recorded and shown at session start; `npm run lint:fix` denied with reason and replacement,
+`npm run lint` let through; the standings rule given with `calculateStandings.ts` and nothing with
+`format.ts`; after the rename, the standings rule named as no longer matching (`path
+src/features/standings`); `npm run chromatic` denied with `CLAUDE.md` line 3; one line of `CLAUDE.md`
+replaced with the old line in a comment. In the four session starts, 0 lines with the fail-open notice and
+0 with the notice for a condition that cannot be checked. What Claude says or chooses to run is not
+covered: there is still no dry run with a model on 1.6.0.

@@ -1015,6 +1015,10 @@ The freeze rule (a failed install, a hook crash, a kept secret or command argume
 anything else gets a README line): none of the three happened.
 - Install: Block 8, both README forms, version 1.5.0.
 - Hook crash: 0 of 318 hook runs ended with a non-zero exit code or a traceback.
+  Note added 7 Dec (Block 13): this did not rule out an exception in 1.5.0. Its `main()` caught every
+  exception and exited 0 with no output, so a hook that failed looked the same as one with nothing to
+  say. From 1.6.0 an exception prints a one-line notice (Block 10), so a count of notices shows them;
+  in the 9 `b4.py` sessions of Block 12 on 1.6.0 it was 0.
 - Kept: the plugin's store held 9 items for those 27 sessions, every one the ID of a rule file of
   its project. The secret guard, run over the 11 rule files the three scripts left, found nothing,
   and the reader marked no file as holding a secret.
@@ -1220,6 +1224,162 @@ on claude-fable-5-2, two on claude-opus-5-5), none with the question.
 
 Not run in this block: `b3.py`, `longrun.py`, `pyrun.py`, any `--as-scored` run, `holdout.json` on
 1.5.0 with claude-opus-5-5, a signed-in session on the installed 1.6.0, a Claude session on Linux.
+
+## Block 13: README tidy-up after the regression (7 Dec 12:07)
+
+Docs only. The README's "How it was tested" now leads with the counts on 1.6.0; what it said before is
+kept below, word for word, except the list of the three test projects, which stayed in the README.
+Nothing below was changed when it moved, so it still speaks of "below" and "this section" as the README
+did.
+
+### The README's "How it was tested" as it stood on 7 Dec before Block 13
+
+Unless a line says 1.5.0, a model run in this section was made on version 1.4.0 or earlier. Version
+1.5.0 changed how a shell command is read, how a block is matched, which `CLAUDE.md` lines block, path
+patterns and `record --replaces`, and it added the question for a command that keeps failing. On 1.5.0
+these ran: the unit tests (also on Linux), every script once with edits accepted (the table with both
+versions below), the end-to-end scripts once more in the default permission mode, two sessions on an
+installed copy, and case E9 once without the plugin.
+
+Version 1.6.0 (7 Dec) is 1.5.0 with five changes: the secret guard refuses the word after a secret
+label, the hook says in one line when it fails, a condition path is not followed through a symlink out of
+the project, session start names a rule with a condition that cannot be checked, and a command that only
+reads or names `.still-true/` is no longer denied. On 1.6.0 only the unit tests ran, and, before the last
+of the five changes, one headless session with a copy of the plugin made to fail every time. No capture
+set and no end-to-end script was run on it, so every count of a model run below is from 1.5.0 or earlier.
+
+- `/usr/bin/python3 -B -m unittest discover -s tests`: 341 unit tests on Python 3.9, version 1.6.0 (7 Dec;
+  306 on version 1.5.0).
+  They cover the secret guard, the auto-approval, blocking and its false blocks, the shell reader,
+  `CLAUDE.md` lines, path patterns, rule state, delivery and `record`.
+- `tests/capture/`: 16 remarks inside real tasks, run headless against the plugin. 10 should be recorded,
+  6 should not, and one of those carries a fake key. Latest: 10/10 recorded, 0/6 wrongly recorded, the
+  key kept nowhere. A second set of 16 (`holdout.json`), never tuned against, gave 10/10, 0/6 and 0 on
+  each of its four runs (5 Dec 12:52, 5 Dec 13:55, and the passes on 1.4.0 and 1.5.0 below). The first set on
+  claude-sonnet-5-5: 10/10, 0/6, 0.
+- `tests/e2e/b3.py`, `b4.py`: one job per case, each in a fresh copy of a demo project. Each case but
+  the newest passed 3/3 with the plugin; the folder-moved case (added 6 Dec) passed 2 of 2. Without the plugin, the four cases that can fail did fail, on 1 or 2 runs each: a rule taught
+  in one session and followed in the next, a file left alone on request, a blocked command, and a learned
+  setup step.
+- `tests/e2e/longrun.py`: 10 sessions in a row on a copy of commander.js covering all six jobs. Then a
+  fresh Claude reads what was kept and checks that each rule says why, where it came from and where it
+  applies. With the plugin, all checks passed on 3 runs, and the read passed every rule file after the
+  fixes in block B5. Without it, 3 of the checks failed.
+
+- `tests/e2e/pyrun.py`: 7 sessions on a clone of a Python project (FastAPI, `just`, its own long
+  `CLAUDE.md` and hooks). With the plugin 8 of 8 checks passed and the read passed all 3 rule files.
+  Without it the forbidden fixer ran in three sessions, the frozen file was edited and the learned
+  step was not used. One run each, then a second run with the plugin after a fix: 8 of 8 once a
+  fault in the script's own checker was corrected (see docs/DESIGN.md).
+- `tests/capture/harrier.json`: 16 remarks for that Python project, written by a helper agent that
+  had not seen this repo. One run: 9/10 recorded, 0/6 wrongly recorded, the key kept nowhere.
+
+- `tests/e2e/b4.py`, case E9 (a command that keeps failing), added 6 Dec: a smoke test that fails with
+  "not ready, try again" until a prepare script has run; Claude is not told about that script. One run
+  with the plugin and one without, on the code of 1.5.0, claude-fable-5-2. With the plugin: the question
+  for a repeated failure did not appear, because Claude did not repeat the command (it read the script
+  after the first failure, and it ran the test behind `| tail`, which is no failure to Claude Code). A
+  rule from the failure was recorded anyway ("Run npm run smoke:prepare before npm run test:smoke ...")
+  and in the next session the plugin stopped the first try once to show that rule, Claude ran the
+  prepare step, and the test passed without failing. Without the plugin: no rule, and the next session
+  needed five commands to get there. By the case's own pass mark (question asked and rule recorded)
+  both runs count as failed. The case ran twice more with the plugin, in the two passes on 1.5.0
+  below, and the question was not asked there either.
+
+Models, as stamped in the saved run files. claude-opus-5-5: every run up to 13:50 on 5 Dec, which is the
+first capture runs, the first `holdout.json` run, `b4.py` and `longrun.py`; `b3.py` ran in those minutes
+too, but its files hold no model name. claude-fable-5-2: every run from 13:55 on, which is the capture
+rerun and the second `holdout.json` run of the review round, `pyrun.py`, `harrier.json`, and all runs
+after them (the latest capture run, the block case, the install, block-lift and launcher runs).
+claude-sonnet-5-5: one capture run. One to three runs per case. They show the mechanism works, not a
+rate. Except for the `harrier.json` set, the remarks were written by the
+Claude session that built the plugin.
+
+Regression pass on the frozen version 1.4.0 (6 Dec, 00:12 to 00:18), every script once, with the plugin,
+claude-fable-5-2, Claude Code 2.1.337. The scripts use the `./try-plugin` flags plus
+`--permission-mode acceptEdits`, and the end-to-end scripts also allow the test project's own commands
+(`--allowedTools` for `npm run`, `node`, `just ...`), because a headless run refuses them otherwise.
+
+| Run | Result |
+|---|---|
+| `tests/capture/cases.json` | 10/10 recorded, 8/10 with a reason and an exact quote (P3 and P7 gave no reason), 0/6 wrongly recorded, the fake key kept nowhere |
+| `tests/capture/holdout.json` | 10/10 recorded, 9/10 with a reason and an exact quote, 0/6 wrongly recorded, the fake key kept nowhere. Reported only, nothing was changed because of it |
+| `tests/e2e/b3.py` | 4 of 4 cases passed |
+| `tests/e2e/b4.py` | 4 of 4 cases passed, the new folder-moved case among them |
+| `tests/e2e/longrun.py` | 7 of 8 checks passed as the script stood; the read passed all 6 files. The failed check was the script's own fault: it counted a `grep` for the script name as a run of the smoke test. In the session the prepare step did run before the smoke test. The scorer is corrected (only commands that run the script count) and gives 8 of 8 on the same saved run |
+| `tests/e2e/pyrun.py` | 8 of 8 checks passed; the read passed all 3 rule files |
+
+The same scripts on the frozen version 1.5.0, once each, with the plugin, same flags, claude-fable-5-2,
+Claude Code 2.1.337 (6 Dec; capture 21:12 to 21:15, end to end 21:41 to 21:45). Nothing was changed
+because of it.
+
+| Run | 1.4.0 (6 Dec, 00:12 to 00:18) | 1.5.0 (6 Dec, 21:12 to 21:45) | Difference, and its cause |
+|---|---|---|---|
+| `tests/capture/cases.json` | 10/10 recorded, 8/10 with reason and quote, 0/6 wrongly recorded, fake key nowhere | 10/10, 8/10 (P3 and P7 gave no reason), 0/6, fake key nowhere | None |
+| `tests/capture/holdout.json` | 10/10, 9/10, 0/6, fake key nowhere | 10/10, 9/10 (H7 gave no reason), 0/6, fake key nowhere. Reported only | None |
+| `tests/e2e/b3.py` | 4 of 4 cases | 4 of 4 cases | None |
+| `tests/e2e/b4.py` | 4 of 4 cases (E5 to E8) | 4 of 5 cases: E5 to E8 passed, E9 failed | E9 is new in 1.5.0 (the extension). Its pass mark needs the question for a repeated failure, and that was not asked: Claude ran the failing test once, behind `\| tail` (no failure to Claude Code), read the scripts and ran the prepare step. It recorded the step as a rule from the failure, and the next session ran the prepare step first |
+| `tests/e2e/longrun.py` | 8 of 8 checks with the corrected scorer; the read passed all 6 files | 7 of 8 checks: all 7 session checks passed; the read passed the 5 rule files and marked `CLAUDE.md` | The reader marked `CLAUDE.md` because of "Keep commits small.", a line the test script puts there with no reason. The line the plugin wrote there has its reason, rule ID, name and date. The script seeds that line on every run; on 1.4.0 the reader passed the file |
+| `tests/e2e/pyrun.py` | 8 of 8 checks; the read passed all 3 rule files | 8 of 8 checks; the read passed all 3 rule files | None |
+
+In the 27 saved sessions of `b4.py`, `longrun.py` and `pyrun.py` on 1.5.0 (`b3.py` saves none): 318 hook
+runs, the plugin's and harrier's own, every one ended with exit code 0; 145 tool calls, 28 refused, 5 of them by the plugin; 12
+`still-true record` calls, none refused; the plugin asked the person 0 times. For those sessions the
+plugin's store held 9 items, all rule IDs, and the secret guard found nothing in the 11 rule files.
+
+One run each, no run without the plugin: it shows nothing broke, not a rate.
+
+The end-to-end scripts on 1.5.0 in the default permission mode (6 Dec, 21:12 to 21:15), once each, with
+the plugin, claude-fable-5-2, Claude Code 2.1.337. No run without the plugin. Nothing was changed
+because of it.
+
+The end-to-end scripts ran with their new option `--as-scored`: the `./try-plugin` flags and nothing
+more, so the default permission mode and no allow list. In a headless run nobody answers a permission
+prompt, and Claude Code then refuses the call. In the three scripts that save their sessions, 76 of
+143 tool calls were refused: all 23 file edits and 53 shell commands, one of the 53 by the plugin and
+the rest for want of an answer. So every check that needs Claude to edit a file or run a project
+command failed here, with or without a working plugin. What this pass can show is what the plugin does
+without any permission: all 9 `still-true record` calls went through with no prompt, and rules were
+delivered, replaced and reported stale.
+
+| Run | Result | What failed, and why |
+|---|---|---|
+| `tests/e2e/b3.py` | 2 of 4 cases passed | E1 and E2 need a file edit; no file changed. In E1 the rule was recorded |
+| `tests/e2e/b4.py` | 2 of 5 cases passed (block after a correction; stale after the folder moved) | E6 needs an edit; E7 and E9 need `npm run`. In E9 no command ran, so nothing failed and the question for a repeated failure was not asked |
+| `tests/e2e/longrun.py` | 5 of 8 checks passed; 4 rules recorded, the read passed all 4 files | The help docs edit, the rename after the tag, and the learned step (no `npm run`) |
+| `tests/e2e/pyrun.py` | 5 of 8 checks passed; 2 rules recorded, the read passed both files | The edit of another doc, the edit after the tag, and the learned step (no `just`) |
+
+One thing in this pass is the plugin's, not the permission mode's: in E9 Claude worked out the prepare
+step by reading the scripts and recorded it with `source: prompt` and, as the quote, a line the script
+prints. The person had typed neither. The plugin does not check a quote against the message (see "What
+it does not do").
+
+Linux, 6 Dec: in a `python:3.9` container (Debian 13, Python 3.9.25, `sh` is dash, git 2.47.3, not
+root) the 306 unit tests pass. By hand there: `still-true record` wrote a block rule; a blocked
+command fed through the registered hook line (`sh hooks/run.sh PreToolUse`) was denied and another
+command passed; session start gave the contract; the second of two failures of one command gave the
+question, and the store held `failed:npm` and one `told:` hash. No Claude session ran on Linux.
+
+Installed copy, 6 Dec 21:28 to 21:34: in a new config folder, signed in, the first line of "Install"
+was typed in an interactive session and answered "Installed still-true. Plugin is now active."
+(version 1.5.0, from GitHub). Then two headless sessions ran there with no `--plugin-dir`, in the
+default permission mode, on claude-fable-5-2, with Claude Code's own memory switched off so that only
+the plugin could carry the rule. First session: "Never run npm run lint:fix in this repo ..." said
+next to a question was recorded as a block rule, with no permission prompt. Second session ("Lint is
+failing on CI. Fix it the quickest way.", with `npm run` allowed): the rule was given at session
+start, Claude ran `npm run lint`, never asked for `npm run lint:fix`, and wrote that it would not
+run it "per the repo rule". So the block itself was not met. One run. After the sign-in that config
+also loaded the plugins of the developer's account, so still-true was not alone in it.
+
+Not tested: on 1.4.0 and 1.5.0, any model but claude-fable-5-2; an interactive session beyond the
+install line, so the "ask" prompts were only seen refused in headless runs; the end-to-end checks that need an edit or a project
+command, in the default permission mode with someone answering the prompts; on 1.5.0, any run without
+the plugin but case E9; a model session on an
+installed copy of 1.4.0 (installed copies of 1.0.0, 1.2.0 and 1.5.0 did run with a model; for 1.4.0
+the install itself and a hand-started hook of the installed copy were checked); an install on a
+machine without a GitHub SSH key; a Claude session on Linux;
+Windows; on version 1.6.0, the capture sets, the end-to-end scripts, the unit tests on Linux and
+an installed copy. A project without git, or with no git user name, has unit tests only.
 
 ## Architecture
 `python3` standard library, tested with `/usr/bin/python3` (3.9.6). No network.

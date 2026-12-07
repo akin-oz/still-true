@@ -1,5 +1,8 @@
 # If there were one more week
 
+7 Dec 2026: written before the 6–7 Dec sprint. Since then N2, N3, N4, N5, N6, N12, N14, the ownership
+answer (T5, now S16) and the fixes of Blocks 10–11 are done; see `docs/DESIGN.md`.
+
 Written 6 Dec 2026 against HEAD `5c8f0b7` (plugin 1.4.0). A plan, not a record of work: nothing here is built.
 Question put to the team: with 5 more working days, one person and Claude Code, what should still-true do next?
 
