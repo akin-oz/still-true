@@ -98,7 +98,9 @@ class Hooks(unittest.TestCase):
     def test_bad_input_fails_open(self):
         done = subprocess.run([sys.executable, str(PLUGIN / "hooks" / "hook.py")], input="not json",
                               capture_output=True, text=True)
-        self.assertEqual((done.returncode, done.stdout), (0, ""))
+        # Open, and no longer silent: one line for the person, no decision (tests/test_fail_open.py).
+        self.assertEqual(done.returncode, 0)
+        self.assertEqual(list(json.loads(done.stdout)), ["systemMessage"])
 
 
 if __name__ == "__main__":

@@ -431,6 +431,14 @@ Windows. A project without git, or with no git user name, has unit tests only.
 - If `python3` is missing or older than 3.9, nothing is recorded, shown or enforced: the plugin says so
   at session start and stays out of the way. Not handled: a machine without `sh` (Windows without Git
   Bash), where the hooks fail to start and Claude Code reports that itself.
+- If the plugin itself fails on a step (an error in its own code, or input it cannot read), the step is
+  not stopped, a block included. The hook then prints one line, "still-true could not check this step
+  (internal error); it was let through.", and makes no decision, so Claude Code's own permission rules
+  still apply. In one headless session with a copy of the plugin made to fail every time (7 Dec, Claude
+  Code 2.1.337) that line reached the person for a prompt, before a command and after a command. It did
+  not at session start and at subagent start; there the same line also goes to Claude as context, with a
+  request to pass it on, and that part is seen only in unit tests. After a failed command the hook was
+  not reached in that session, so nothing is known there.
 
 ## Layout
 
@@ -439,7 +447,7 @@ solution/                 the plugin
   .claude-plugin/plugin.json
   hooks/hooks.json        SessionStart, SubagentStart, UserPromptSubmit, PreToolUse, PostToolUse(Failure)
   hooks/run.sh            starts the hook; steps aside when python3 is missing
-  hooks/hook.py           one entry point for every event; fails open
+  hooks/hook.py           one entry point for every event; on its own error lets the step through and says so
   bin/still-true          record | list | retire; fails closed, writes atomically
   lib/st/                 rules, guard (secrets, approval), scope, state, block, notes (CLAUDE.md lines)
 tests/                    unit tests, capture tests, end-to-end and long-run scripts

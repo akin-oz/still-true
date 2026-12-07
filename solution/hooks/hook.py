@@ -1,4 +1,4 @@
-"""All hook events. Fails open: on any error it says nothing and the session goes on."""
+"""All hook events. Fails open: on any error of its own the step goes through and the person is told in one line."""
 import hashlib
 import hmac
 import json
@@ -7,6 +7,14 @@ import pathlib
 import sys
 
 MINIMUM = (3, 9)
+NOTICE = "still-true could not check this step (internal error); it was let through."
+# In a headless session the notice reached the person for the prompt and tool events and not for these two
+# (probe of 7 Dec, Claude Code 2.1.337). Here Claude gets the line as well, and is asked to pass it on.
+ALSO_TO_CLAUDE = {
+    "SessionStart": NOTICE + " This project's rules were not loaded at the start of this session. Say this to the "
+                             "person once, then work as usual.",
+    "SubagentStart": NOTICE + " This project's rules were not given to you. Say so in your report.",
+}
 TOO_OLD = ("still-true is installed but not running in this session: it needs python3 %d.%d or later, and the "
            "python3 on the PATH is older. No project rules are recorded, shown or enforced, and the `still-true` "
            "command may not work. Say this to the person once, then work as usual." % MINIMUM)
@@ -24,13 +32,36 @@ def step_aside():
     sys.exit(0)
 
 
+def let_through(event=None):
+    """The hook itself failed. One line for the person and no decision, so Claude Code goes on as if the hook
+    had said nothing. The line is fixed: nothing from the error, which could hold a command or a path."""
+    try:
+        out = {"systemMessage": NOTICE}
+        if event in ALSO_TO_CLAUDE:
+            out["hookSpecificOutput"] = {"hookEventName": event, "additionalContext": ALSO_TO_CLAUDE[event]}
+        print(json.dumps(out))
+    except Exception:
+        pass
+
+
+def event_on_stdin():
+    try:
+        return json.load(sys.stdin).get("hook_event_name")
+    except Exception:
+        return None
+
+
 # Before the plugin's own modules are loaded: they are written for 3.9 and later.
 if tuple(sys.version_info[:2]) < MINIMUM:
     step_aside()
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "lib"))
-from st import block, guard, notes, rules, scope, state  # noqa: E402
+try:
+    from st import block, guard, notes, rules, scope, state  # noqa: E402
+except Exception:
+    let_through(event_on_stdin())
+    sys.exit(0)
 
 CONTRACT = """still-true keeps this project's agreements in committed rule files, so later sessions have them.
 Worth recording: a correction, a decision, a standing preference, a temporary restriction, or how the project turned out to work after a failure. It counts even when said in passing during another task.
@@ -385,14 +416,18 @@ def respond(data):
 
 
 def main():
+    event = None
     try:
         data = json.load(sys.stdin)
+        event = data.get("hook_event_name")
         out = respond(data)
-        if out:
-            out["hookEventName"] = data["hook_event_name"]
-            print(json.dumps({"hookSpecificOutput": out}))
+        # Built whole before anything is printed, so a failure never leaves half an answer.
+        text = json.dumps({"hookSpecificOutput": dict(out, hookEventName=data["hook_event_name"])}) if out else ""
     except Exception:
-        pass
+        let_through(event if isinstance(event, str) else None)
+        return
+    if text:
+        print(text)
 
 
 if __name__ == "__main__":
