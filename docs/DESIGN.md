@@ -1110,6 +1110,43 @@ Not run in this block: any capture set, any end-to-end script, the unit tests on
 An installed copy of 1.5.0 from before 7 Dec keeps the old code until it is installed again: the version
 number did not change.
 
+## Block 11: reading and naming `.still-true/` passes; freeze at version 1.6.0 (7 Dec 11:43)
+
+N20, first half only. The second half (changes the guard does not see) is out, `git clean` by name.
+Test first (`tests/test_names_rule_folder.py`, from `block.touches_rules`), one commit: `9496536`.
+
+What was wrong: any token with a `>` in it and any git subcommand outside a short list counted as a
+change, so `ls .still-true/rules 2>/dev/null` and `git commit -m 'add .still-true rule'` were denied.
+And a redirect after a git read was not looked at, so `git log > .still-true/rules/x.json` passed.
+
+What `touches_rules` does now, per command of the line:
+- Redirections are taken out and read: a file written under `.still-true/`, to a target worked out at run
+  time (`$OUT`, `$(...)`), or anywhere after a `cd` into the folder, is a change. `2>&1` and `/dev/null`
+  are not.
+- What is left passes when it only reads or names: the earlier readers (`cat`, `ls`, `grep`, `jq` ...),
+  now also `echo`, `printf`, `test`, `[`, `find` without `-delete`, `-exec` and the like, `du`, `cmp`,
+  `md5`, `shasum`, `realpath`, `basename` and a few more; for git, `commit`, `ls-tree`, `cat-file`,
+  `check-ignore`, `rev-parse`, `rev-list` and `shortlog` next to the earlier `log`, `show`, `diff`,
+  `status`, `blame`, `add`, `ls-files`, also after `--no-pager`.
+- One rule against a hole this would open: when the line has a pipe or a command substitution, a
+  program that prints the folder's name (`echo`, `find`) passes only if nothing on the whole line changes
+  files. So `echo .still-true/rules/x.json | xargs rm` and `rm -rf $(echo .still-true)` stay denied.
+- Left off the list on purpose: readers that an option turns into something else (`bat --pager`,
+  `ag --pager`, `git grep -O`, `sort -o`, `uniq IN OUT`, `sed`, `awk`).
+
+Old guard against new, on 165 command lines written for this (not in the repo): 96 denied by both, 40
+passed by both, 25 denied before and passing now, 4 passing before and denied now. Each of the 25 was
+read: it only reads or names the folder. The 4 are redirects into the folder after a git read.
+
+Seen and not touched (second half): `ls .still-true/rules | xargs rm`, `x=.still-true; rm -rf $x`,
+`git -C .still-true checkout .`, `git diff --output=.still-true/d`, `tree -o .still-true/t`,
+`rm -rf .still*`, `git clean -fd`, `git checkout -- .`. They passed before and pass now; the README
+names them.
+
+Freeze: `solution/.claude-plugin/plugin.json` says 1.6.0. 341 unit tests pass on Python 3.9.6, `./check`
+has no FAIL. Version 1.6.0 is 1.5.0 plus Block 10 and this block. Not run on 1.6.0: any capture set, any
+end-to-end script, the unit tests on Linux, an installed copy, a dry run of the demo beats.
+
 ## Architecture
 `python3` standard library, tested with `/usr/bin/python3` (3.9.6). No network.
 
