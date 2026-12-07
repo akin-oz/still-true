@@ -397,6 +397,13 @@ Windows. A project without git, or with no git user name, has unit tests only.
   project is not looked at, also when a symlink inside the project leads out of it (`shared/notes.txt`
   where `shared` links to another folder): the plugin does not follow the link, cannot check that
   condition, and keeps the rule applied. A link that stays inside the project is followed.
+- A rule with a condition that cannot be checked stays applied, and session start says so in one line:
+  which rule, which condition, why. The reasons it knows: the path is outside the project, the project
+  has no `package.json` that can be read (for a script), the date is not a date, the kind of condition
+  is unknown, the file or git could not be read, or the condition in the rule file is not written as a
+  kind with a value. The line goes to Claude at session start, with a request to tell you once; it is
+  not repeated with a prompt or a tool call, and at most ten such lines are shown. A condition that can
+  be checked still decides: with one check that cannot be read and one that fails, the rule is stale.
 - It gives a reason, a source and a rule ID only to the `CLAUDE.md` lines it writes. Lines you wrote
   yourself stay as they are, so someone who checks every line of `CLAUDE.md` for a reason finds yours
   without one (in the long run of 6 Dec the reader marked the file for such a line).

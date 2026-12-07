@@ -87,14 +87,15 @@ TAMPER = {"permissionDecision": "deny", "permissionDecisionReason": (
 # the contract and almost no rule. So the whole session-start text stays under START_LIMIT.
 START_LIMIT = 9000
 TAIL = 700                                              # kept free for the "N more ..." lines
-BLOCK_SHARE, NOTICE_SHARE, BROKEN_SHARE = 1500, 2000, 500
+BLOCK_SHARE, NOTICE_SHARE, BROKEN_SHARE, UNCHECKED_SHARE = 1500, 2000, 500, 800
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 
 
-def live(root, order=None):
-    """Rules that apply now, unreadable file names, and notices for rules that stopped applying."""
+def live(root, order=None, unchecked=None):
+    """Rules that apply now, unreadable file names, and notices for rules that stopped applying.
+    `unchecked`, when a list is given, gets a line for each applied rule with a condition that cannot be checked."""
     found, broken = rules.load(root)
-    applying, notices = state.split(order(found) if order else found, root)
+    applying, notices = state.split(order(found) if order else found, root, unchecked)
     return applying, broken, notices
 
 
@@ -174,7 +175,7 @@ def fit(lines, room):
     return kept, len(lines) - len(kept), used
 
 
-def start_text(found, broken, notices=()):
+def start_text(found, broken, notices=(), unchecked=()):
     """The lines after the contract. Contract and lines together stay under START_LIMIT, whatever the rule
     store holds: rules are cut, never the contract, and each cut says how many and where to see them all.
     Blocked commands, notices and unreadable files get room first, each up to its share, so that none of
@@ -196,6 +197,10 @@ def start_text(found, broken, notices=()):
     room -= used
     notices = list(notices)
     notice_lines, _, used = fit(notices[:10], min(NOTICE_SHARE, room))
+    room -= used
+    # Rules that are applied although a condition of theirs cannot be checked. Said here, at session start, only.
+    unchecked = list(unchecked)
+    unchecked_lines, _, used = fit(unchecked[:10], min(UNCHECKED_SHARE, room))
     room -= used
     broken_lines, more_broken, used = fit(
         ["still-true: rule file %s could not be read, so it is not applied." % name for name in broken],
@@ -221,6 +226,10 @@ def start_text(found, broken, notices=()):
     if len(notices) > len(notice_lines):
         lines.append("still-true: %d more rules stopped applying and are not applied; `still-true list` shows them all."
                      % (len(notices) - len(notice_lines)))
+    lines += unchecked_lines
+    if len(unchecked) > len(unchecked_lines):
+        lines.append("still-true: %d more rules are applied with a condition that cannot be checked; "
+                     "`still-true list` shows them all." % (len(unchecked) - len(unchecked_lines)))
     return lines
 
 
@@ -404,8 +413,9 @@ def respond(data):
         return notes_edit(data, root) or file_rules(data, root, found)
     if event == "SessionStart":
         for_agent(data).forget_session()
-        found, broken, notices = live(root, newest_first)
-        return {"additionalContext": "\n".join([CONTRACT] + start_text(found, broken, notices))}
+        unchecked = []
+        found, broken, notices = live(root, newest_first, unchecked)
+        return {"additionalContext": "\n".join([CONTRACT] + start_text(found, broken, notices, unchecked))}
     if event in ("PostToolUse", "PostToolUseFailure"):
         return learned(data)
     if event == "SubagentStart":

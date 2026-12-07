@@ -12,7 +12,7 @@ LIVE, STALE, ENDED, UNKNOWN = "live", "stale", "ended", "unknown"
 
 
 class CannotTell(Exception):
-    pass
+    """A condition the project cannot answer. Its text is the reason, in words for the person."""
 
 
 def _file(root, name):
@@ -71,7 +71,7 @@ def has_script(root, name, walked=None):
     if name in names:
         return True
     if top is None and not readable:
-        raise CannotTell()
+        raise CannotTell("the project has no package.json that can be read")
     return False
 
 
@@ -92,7 +92,7 @@ def holds(condition, root, walked=None):
         try:
             return path.is_file() and text in path.read_text(errors="replace")
         except OSError:
-            raise CannotTell()
+            raise CannotTell("the file cannot be read")
     if kind == "tag":
         done = subprocess.run(["git", "rev-parse", "-q", "--verify", "refs/tags/" + value], cwd=str(root),
                               capture_output=True)
@@ -101,8 +101,8 @@ def holds(condition, root, walked=None):
         try:
             return datetime.date.today() >= datetime.date.fromisoformat(value)
         except ValueError:
-            raise CannotTell()
-    raise CannotTell()
+            raise CannotTell("it is not a date written YYYY-MM-DD")
+    raise CannotTell("the plugin does not know this kind of condition")
 
 
 def implied(commands, root):
@@ -121,23 +121,26 @@ def implied(commands, root):
 
 
 def of(rule, root, walked=None):
-    """Return (state, the condition that decided it as 'kind value', or '')."""
-    unknown = ""
+    """Return (state, what decided it). Stale and ended: the condition, as 'kind value'. Unknown: which
+    condition cannot be checked and why, as words that follow "but". Live: ''.
+    A condition that cannot be checked never drops a rule; one that can be checked still decides."""
+    unknown, where = "", "its conditions"
     try:
-        for condition in rule.get("until") or []:
-            try:
-                if holds(condition, root, walked):
-                    return ENDED, _say(condition)
-            except CannotTell:
-                unknown = unknown or _say(condition)
-        for condition in rule.get("check") or []:
-            try:
-                if not holds(condition, root, walked):
-                    return STALE, _say(condition)
-            except CannotTell:
-                unknown = unknown or _say(condition)
+        for field, decided in (("until", ENDED), ("check", STALE)):
+            where = "its `%s`" % field
+            for number, condition in enumerate(rule.get(field) or [], 1):
+                where = "condition %d of its `%s`" % (number, field)
+                try:
+                    if holds(condition, root, walked) == (field == "until"):
+                        return decided, _say(condition)
+                except CannotTell as cannot:
+                    unknown = unknown or "its condition `%s` cannot be checked: %s" % (
+                        _say(condition), cannot.args[0] if cannot.args else "the project cannot answer it")
+                except OSError:
+                    unknown = unknown or ("its condition `%s` cannot be checked: the file, or git, could not be "
+                                          "read" % _say(condition))
     except (AttributeError, TypeError, ValueError):
-        return UNKNOWN, "a condition that cannot be read"
+        return UNKNOWN, "%s cannot be checked: it is not written as one KIND with a VALUE" % where
     return (UNKNOWN, unknown) if unknown else (LIVE, "")
 
 
@@ -196,13 +199,18 @@ def from_paths(paths, root):
     return [{"path": anchors[0]}] if len(anchors) == 1 else [{"any-path": anchors}]
 
 
-def split(rules, root):
-    """Rules that apply (live or unknown), and notices for the ones that stopped applying."""
+def split(rules, root, unchecked=None):
+    """Rules that apply (live or unknown), and notices for the ones that stopped applying.
+    `unchecked`, when a list is given, gets one line for each rule that is applied although one of its
+    conditions cannot be checked: which rule, which condition, why."""
     applying, notices, walked = [], [], {}
     for rule in rules:
         status, why = of(rule, root, walked)
         if status in (LIVE, UNKNOWN):
             applying.append(rule)
+            if status == UNKNOWN and unchecked is not None:
+                unchecked.append("still-true: rule %s is still applied, but %s. Say this to the person once."
+                                 % (rule["id"], why))
         elif status == STALE:
             said = str(rule.get("text") or "").rstrip(".")
             instead = " Use instead: %s." % rule["use"] if rule.get("use") else ""
