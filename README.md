@@ -161,6 +161,13 @@ these ran: the unit tests (also on Linux), every script once with edits accepted
 versions below), the end-to-end scripts once more in the default permission mode, two sessions on an
 installed copy, and case E9 once without the plugin.
 
+On 7 Dec four things changed in the code with the version number left at 1.5.0: the secret guard refuses
+the word after a secret label, the hook says in one line when it fails, a condition path is not followed
+through a symlink out of the project, and session start names a rule with a condition that cannot be
+checked. After that change only the unit tests ran, and one headless session with a copy of the plugin
+made to fail every time. No capture set and no end-to-end script was run again, so every count of a model
+run below is from before it.
+
 The three test projects, and why each one:
 
 - furlong: the developer's own small TypeScript app. The capture sets, `b3.py`, `b4.py` and the demo
@@ -170,7 +177,8 @@ The three test projects, and why each one:
 - harrier: the developer's own Python and TypeScript project, with `just`, `uv` and a generated
   `CLAUDE.md` of 546 lines. `pyrun.py` and `harrier.json` use it.
 
-- `/usr/bin/python3 -B -m unittest discover -s tests`: 306 unit tests on Python 3.9, version 1.5.0.
+- `/usr/bin/python3 -B -m unittest discover -s tests`: 335 unit tests on Python 3.9 (7 Dec, after the
+  four changes of that day; 306 on 6 Dec).
   They cover the secret guard, the auto-approval, blocking and its false blocks, the shell reader,
   `CLAUDE.md` lines, path patterns, rule state, delivery and `record`.
 - `tests/capture/`: 16 remarks inside real tasks, run headless against the plugin. 10 should be recorded,
@@ -299,7 +307,8 @@ the plugin but case E9; a model session on an
 installed copy of 1.4.0 (installed copies of 1.0.0, 1.2.0 and 1.5.0 did run with a model; for 1.4.0
 the install itself and a hand-started hook of the installed copy were checked); an install on a
 machine without a GitHub SSH key; a Claude session on Linux;
-Windows. A project without git, or with no git user name, has unit tests only.
+Windows; after the changes of 7 Dec, the capture sets, the end-to-end scripts, the unit tests on Linux and
+an installed copy. A project without git, or with no git user name, has unit tests only.
 
 ## What it does not do
 

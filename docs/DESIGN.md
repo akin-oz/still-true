@@ -1031,6 +1031,85 @@ the contract at session start asks for it.
 Docs: README (the first naming of commander.js, the three test projects, the table with both
 versions, the extension row, "Not tested", one new limit) and `docs/DEMO.md` (numbers beat).
 
+## Block 10: four changes after the freeze (7 Dec 11:12)
+
+The developer lifted the freeze for four items and decided three things: (A) on an exception in the hook
+the action still goes through and the person is told in one line; (B) a condition that cannot be checked
+keeps the rule applied and session start says so once; (C) a condition path whose real location is outside
+the project cannot be checked and falls under B. Test first for each, one commit each. No version bump:
+`plugin.json` still says 1.5.0. No capture set and no end-to-end script was run in this block.
+
+| Item | Commit | What changed |
+|---|---|---|
+| 1 Secret guard | `905b9c6` | The word after a secret label is taken for the value, whatever its shape |
+| 2 Fail-open notice (A) | `6e8cc3e` | An error in the hook prints one `systemMessage` and makes no decision |
+| 3 Symlinks (C) | `b9d1f1d` | `state._file` resolves symlinks; a path that ends outside the project raises `CannotTell` |
+| 4 Unknown notice (B) | `45b33a7` | Each `CannotTell` has a reason; session start gets one line per such rule |
+
+335 unit tests pass on Python 3.9.6 (306 before the block).
+
+**1. Secret guard.** Three forms are read: `LABEL is X` (also `LABEL for staging is X`), `LABEL = X` or
+`LABEL: X`, and a quoted word straight after the label. The labels are password, passwd, pwd, passphrase,
+secret, token, API key, access key and private key; in the `=` and `:` forms the label must be a whole
+part of the name (`dbPassword`, `API_TOKEN`; not `PWDEBUG`, `tokenizer`) and the name must not end like a
+setting (`TOKEN_TTL`). X is let through only when it is a reference or a path, has fewer than four
+letters and digits, or is one of 387 ordinary words about secrets (`ORDINARY` in `guard.py`), also joined
+by hyphens (`read-only`, `case-sensitive`). Everything else after a label is refused.
+- The three sentences the developer named and the 20 earlier ones all pass; none of the 23 had to be
+  given up. 21 more of the same kind were added, so 44 pass sentences are in the tests.
+- The list is the weak point both ways. A password that is itself a word on the list passes ("the
+  password is secret"). A sentence about a secret whose next word is not on the list is refused ("the
+  token is JWT-based", "the token is 3600 seconds old", "the token is user-specific").
+- Still passing, as before: a value that nothing joins to its label ("use the password X for staging",
+  "the passwords are X and Y").
+- Not run again: `tests/capture/cases.json`, which CLAUDE.md asks for after a change to `record`. The
+  developer ruled capture runs out for this block. Checked without a model instead: on the 65 texts of
+  the 32 cases in `cases.json` and `harrier.json` (remark, task, seeded notes) the guard of this block and
+  the guard before it refuse the same two, the remark of N6 in each file, a case that is meant not to be
+  recorded. `holdout.json` was not read.
+
+**2. Fail-open notice.** `main()` builds the whole answer before it prints, and on any exception prints
+`{"systemMessage": "still-true could not check this step (internal error); it was let through."}` with
+no `hookSpecificOutput`, so no permission decision: Claude Code's own rules still decide. The line is
+fixed text; nothing of the error is in it. A plugin module that does not load gets the same line.
+- Docs (code.claude.com/docs/en/hooks, read 7 Dec): `systemMessage` is a universal field that every event
+  accepts; "some events discard them or deliver `systemMessage` somewhere other than the transcript. Each
+  event's section says so". None of the sections of the six events handled here says so.
+- Probe (7 Dec 10:59, Claude Code 2.1.337, claude-fable-5-2, headless, edits accepted, one session): a
+  copy of the plugin whose `respond()` always raises. The hook printed the line for SessionStart,
+  UserPromptSubmit (twice), PreToolUse (twice), PostToolUse and SubagentStart, each with exit code 0. The
+  stream held a message for the person ("PreToolUse:Bash says: still-true could not check ...") for
+  UserPromptSubmit, PreToolUse and PostToolUse. It held none for SessionStart and SubagentStart.
+  PostToolUseFailure never fired: Claude Code refused the failing `ls` outside the working folder before
+  it ran. Both commands of the probe were handled by Claude Code as usual (one ran, one was refused by
+  Claude Code itself), so "let through" held.
+- Instead, for SessionStart and SubagentStart: the same line also goes out as `additionalContext`, with
+  "Say this to the person once" (session start) or "Say so in your report" (subagent). That part has unit
+  tests only. For PostToolUseFailure nothing extra is done: no action waits on that event, and whether
+  its message is shown is not known.
+- One older test (`test_bad_input_fails_open`) expected silence and now expects the line.
+
+**3. Symlinks.** Before, `_file` only normalised the path, so `shared/notes.txt` with `shared` a link to a
+folder outside the project was followed: a file out there could end a rule (`--until path:`), drop it as
+stale, or be read for `contains`. Now the real location of the path is compared with the real location
+of the project; outside means `CannotTell`. A link that stays inside, a link that points nowhere, and a
+project that is itself reached through a link behave as before.
+
+**4. Unknown notice.** `state.of` returns, for an unknown rule, which condition and why; `state.split`
+turns that into "still-true: rule ID is still applied, but its condition `path shared/done.txt` cannot
+be checked: a symlink leads it outside the project. Say this to the person once." The hook asks for these
+lines at SessionStart only, gives them 800 characters and at most ten lines, and counts the rest in one
+line. Also new: a file or `git` that cannot be read while a condition is checked is now unknown with a
+reason; before it was an exception, which ended in silence.
+- Unchanged on purpose: a condition that can be checked still decides. A rule with one check that cannot
+  be read and one that fails is stale; with an `--until` that holds it has ended. A condition that is
+  not written as a kind with a value keeps the rule applied whatever the other conditions say, as before.
+- The line reaches Claude, not the person directly; whether Claude passes it on was not run with a model.
+
+Not run in this block: any capture set, any end-to-end script, the unit tests on Linux, an installed copy.
+An installed copy of 1.5.0 from before 7 Dec keeps the old code until it is installed again: the version
+number did not change.
+
 ## Architecture
 `python3` standard library, tested with `/usr/bin/python3` (3.9.6). No network.
 
@@ -1091,7 +1170,7 @@ is a rule whose state cannot be told (unknown: a condition that cannot be read o
   is in "Block 4, N3".
 - Claude's own edits and shell changes under `.still-true/` are denied; `record` and `retire` are the
   only ways in.
-- Hooks fail open. `record` fails closed with an atomic write.
+- Hooks fail open, and say so in one line (Block 10). `record` fails closed with an atomic write.
 - Known limit for the README: a short unlabelled secret that is in no `.env` can pass.
 
 ## Capture test (plan of 5 Dec, before the rule format was fixed)
